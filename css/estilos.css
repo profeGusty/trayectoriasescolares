@@ -199,3 +199,58 @@ button {
         padding: 40px 30px;
     }
 }
+
+/* ==========================================================================
+   NOTIFICACIONES TOAST
+   Mensajes breves que aparecen abajo a la derecha y desaparecen solos.
+   No bloquean la pantalla (a diferencia de alert()). Se usan solo para
+   confirmaciones de éxito; los errores y confirmaciones siguen con alert/confirm.
+   ========================================================================== */
+#contenedor-toasts {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none; /* deja clickear lo que hay debajo */
+    max-width: min(380px, calc(100vw - 32px));
+}
+
+.toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #14532d; /* verde oscuro */
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    font-size: 0.92rem;
+    font-weight: 500;
+    line-height: 1.35;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast .icono {
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    #contenedor-toasts {
+        bottom: 12px;
+        right: 12px;
+        left: 12px;
+        max-width: none;
+    }
+}

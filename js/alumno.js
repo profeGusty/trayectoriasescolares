@@ -10,23 +10,23 @@ document.addEventListener("DOMContentLoaded", () => {
             const dniBuscado = document.getElementById("dni-alumno").value.trim();
 
             try {
-                // Hacemos una consulta rápida a Supabase solo para verificar si el DNI existe
-                const { data: estudiante, error } = await supabaseCliente                
-                    .from('estudiantes')
-                    .select('dni')
-                    .eq('dni', dniBuscado)
-                    .maybeSingle(); // Trae un solo registro o null si no existe
+                // Usamos la RPC segura: NO consultamos la tabla 'estudiantes'
+                // directamente con la anon key (eso exponía todos los datos).
+                // La función solo confirma si el DNI existe y devuelve el mínimo.
+                const { data, error } = await supabaseCliente.rpc('consultar_trayectoria', {
+                    p_dni: dniBuscado
+                });
 
                 if (error) throw error;
 
-                if (!estudiante) {
+                if (!data || !data.encontrado) {
                     mensajeError.textContent = "El DNI ingresado no corresponde a ningún estudiante registrado.";
                     return;
                 }
 
                 // Si el estudiante existe, lo redirigimos a la pantalla de trayectorias
                 // Pasamos el DNI por la URL (?dni=12345678) para leerlo en la siguiente página
-                window.location.href = `alumno.html?dni=${dniBuscado}`;
+                window.location.href = `alumno.html?dni=${encodeURIComponent(dniBuscado)}`;
 
             } catch (err) {
                 console.error("Error al consultar el alumno:", err.message);

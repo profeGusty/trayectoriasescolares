@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel de Gestión Escolar</title>
     <link rel="icon" type="image/webp" href="img/LOGO2.webp">
-    <link rel="stylesheet" href="css/estilos.css">
-    <link rel="stylesheet" href="css/panel.css">
+    <link rel="stylesheet" href="css/estilos.css?v=5">
+    <link rel="stylesheet" href="css/panel.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -279,6 +279,14 @@
             <div class="alerta-alumno-seleccionado">
                 <h3>Estudiante seleccionado: <span id="nombre-alumno-sel">--</span></h3>
                 <p>DNI: <span id="dni-alumno-sel">--</span> | Curso: <span id="curso-alumno-sel">--</span></p>
+                <div class="acciones-exportacion" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px;">
+                    <button id="btn-exportar-boletin" class="btn-principal btn-azul" onclick="exportarBoletinAlumno()">
+                        📄 Descargar boletín (PDF)
+                    </button>
+                    <button id="btn-vista-alumno" class="btn-secundario" onclick="abrirVistaAlumno()">
+                        👁️ Ver trayectoria del alumno
+                    </button>
+                </div>
             </div>
 
             <div class="pestanas-navegacion">
@@ -410,8 +418,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.js"></script>
-    <script src="js/conexion.js"></script>
-    <script src="js/panel.js"></script>
-    <script src="js/reporte-notas.js"></script>
+    <script src="js/conexion.js?v=4"></script>
+    <script src="js/toast.js?v=4"></script>
+    <script src="js/panel.js?v=4"></script>
+    <script src="js/reporte-notas.js?v=4"></script>
+    <script src="js/boletin-pdf.js?v=5"></script>
 </body>
 </html>

@@ -121,6 +121,11 @@ const LISTA_CURSOS = [
     "7mo 1ra", "7mo 2da", "7mo 3ra"
 ];
 
+// Declarada acá (junto al resto de constantes) y no más abajo, para que cualquier
+// función pueda usarla sin depender del orden de declaración. Incluye EGRESADO
+// solo para los selectores de gestión/edición de estudiantes.
+const LISTA_CURSOS_CON_EGRESADO = [...LISTA_CURSOS, "EGRESADO"];
+
 const LISTA_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
 
 const LISTA_HORARIOS = [
@@ -206,7 +211,7 @@ async function inicializarCursosCalificaciones() {
 
         let opciones = '<option value="">-- Elegir Curso --</option>';
         cursosUnicos.forEach(curso => {
-            opciones += `<option value="${curso}">${curso}</option>`;
+            opciones += `<option value="${escapeHTML(curso)}">${escapeHTML(curso)}</option>`;
         });
         
         selectCurso.innerHTML = opciones;
@@ -319,7 +324,7 @@ function configurarComponentesInterfaz() {
             await window.supabaseCliente.from('boletines').insert(filas);
         }
 
-        alert(`¡Estudiante ${apellido}, ${nombre} agregado con éxito!`);
+        toast(`¡Estudiante ${apellido}, ${nombre} agregado con éxito!`);
         cerrarFormularioNuevoAlumno(); // Resetea el form, cierra la sección y vuelve a mostrar el buscador
         document.getElementById("input-busqueda").value = dni;
         ejecutarBusqueda();
@@ -341,7 +346,7 @@ function configurarComponentesInterfaz() {
         if (error) {
             alert("Error al cargar materia: " + error.message);
         } else {
-            alert("Materia dada de alta correctamente en el sistema.");
+            toast("Materia dada de alta correctamente en el sistema.");
             document.getElementById("form-nueva-materia").reset();
             modalMateria.classList.add("oculto"); // Cierra pop-up
             if(alumnoSeleccionadoId) cargarBoletinEdicion(); // Recargar grilla si había alguien abierto
@@ -359,6 +364,13 @@ function configurarComponentesInterfaz() {
         const curso = document.getElementById("mod-curso").value;
 
         try {
+            // Cursor actual antes de modificar, para detectar un cambio de curso
+            const { data: estudianteAnterior } = await window.supabaseCliente
+                .from('estudiantes')
+                .select('curso_actual')
+                .eq('id', id)
+                .maybeSingle();
+
             const { error } = await window.supabaseCliente
                 .from('estudiantes')
                 .update({ apellido, nombre, dni, curso_actual: curso })
@@ -366,7 +378,14 @@ function configurarComponentesInterfaz() {
 
             if (error) throw error;
 
-            alert("¡Datos del estudiante actualizados correctamente!");
+            // Si cambió el curso, regeneramos las filas del boletín para las
+            // materias del nuevo curso (y quitamos las del anterior) para que
+            // el alumno no quede sin materias ni con materias de otro año.
+            if (estudianteAnterior && estudianteAnterior.curso_actual !== curso) {
+                await sincronizarBoletinPorCurso(id, curso);
+            }
+
+            toast("¡Datos del estudiante actualizados correctamente!");
             cerrarModalModificarEstudiante();
             cargarEstudiantesPorCursoParaEdicion(); // refresca la lista de este módulo
 
@@ -515,7 +534,7 @@ window.eliminarEstudianteDeRaiz = async function(idAlumno, apellido) {
     try {
         const { error } = await window.supabaseCliente.from('estudiantes').delete().eq('id', idAlumno);
         if (error) throw error;
-        alert("Estudiante eliminado del sistema correctamente.");
+        toast("Estudiante eliminado del sistema correctamente.");
         ejecutarBusqueda(); // Refrescar la tabla actual
     } catch (err) {
         alert("No se pudo eliminar al estudiante.");
@@ -582,6 +601,47 @@ async function seleccionarEstudiante(id, nombre, dni, curso, obs) {
 // así que las 2 anteriores nunca se ejecutaban. Se dejaron unificadas en una sola versión
 // que sí filtra por curso del alumno.)
 
+// Regenera las filas de 'boletines' de un alumno cuando cambia de curso:
+// borra las notas de las materias que ya no corresponden y crea (si faltan)
+// una fila vacía por cada materia del nuevo curso. Las filas con notas cargadas
+// del nuevo curso se conservan.
+async function sincronizarBoletinPorCurso(estudianteId, nuevoCurso) {
+    const { data: materiasNuevas } = await window.supabaseCliente
+        .from('materias')
+        .select('id')
+        .eq('curso', nuevoCurso);
+
+    const idsNuevos = new Set((materiasNuevas || []).map(m => m.id));
+
+    const { data: boletinesActuales } = await window.supabaseCliente
+        .from('boletines')
+        .select('id, materia_id')
+        .eq('estudiante_id', estudianteId);
+
+    // Borrar filas cuyas materias NO pertenecen al nuevo curso
+    const aBorrar = (boletinesActuales || [])
+        .filter(b => !idsNuevos.has(b.materia_id))
+        .map(b => b.id);
+
+    if (aBorrar.length > 0) {
+        await window.supabaseCliente.from('boletines').delete().in('id', aBorrar);
+    }
+
+    // Crear filas que falten para las materias del nuevo curso
+    const yaExistentes = new Set((boletinesActuales || []).map(b => b.materia_id));
+    const aCrear = [...idsNuevos]
+        .filter(id => !yaExistentes.has(id))
+        .map(id => ({
+            estudiante_id: estudianteId,
+            materia_id: id,
+            primer_informe: ""
+        }));
+
+    if (aCrear.length > 0) {
+        await window.supabaseCliente.from('boletines').insert(aCrear);
+    }
+}
+
 // --- BOLETÍN CON SELECTS (TEA, TEP, TED) Y LOGICA DE NÚMEROS ENTEROS DEL 1 AL 10 ---
 async function cargarBoletinEdicion() {
     const tabla = document.getElementById("tabla-edicion-boletin");
@@ -592,7 +652,7 @@ async function cargarBoletinEdicion() {
     const { data: notas } = await window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', alumnoSeleccionadoId);
 
     if (!materias || materias.length === 0) {
-        tabla.innerHTML = `<tr><td colspan="8" class="text-center">No hay materias registradas para el curso ${cursoActual}.</td></tr>`;
+        tabla.innerHTML = `<tr><td colspan="8" class="text-center">No hay materias registradas para el curso ${escapeHTML(cursoActual)}.</td></tr>`;
         return;
     }
 
@@ -604,7 +664,7 @@ async function cargarBoletinEdicion() {
 
         return `
             <tr>
-                <td style="text-align: left; font-weight: 600;">${m.nombre_materia.toUpperCase()}</td>
+                <td style="text-align: left; font-weight: 600;">${escapeHTML(m.nombre_materia).toUpperCase()}</td>
                 
                 <!-- 1er Informe de Avance (Select) -->
                 <td>
@@ -618,7 +678,7 @@ async function cargarBoletinEdicion() {
                 
                 <!-- 1er Cuatrimestre (Entero 1 al 10) -->
                 <td>
-                    <input type="number" id="cuat1-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center;" value="${n.primer_cuatrimestre ?? ''}">
+                    <input type="number" id="cuat1-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center;" value="${escapeHTML(n.primer_cuatrimestre ?? '')}">
                 </td>
                 
                 <!-- 2do Informe de Avance (Select) -->
@@ -633,17 +693,17 @@ async function cargarBoletinEdicion() {
                 
                 <!-- 2do Cuatrimestre (Entero 1 al 10) -->
                 <td>
-                    <input type="number" id="cuat2-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center;" value="${n.segundo_cuatrimestre ?? ''}">
+                    <input type="number" id="cuat2-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center;" value="${escapeHTML(n.segundo_cuatrimestre ?? '')}">
                 </td>
                 
                 <!-- Nota Anual -->
                 <td>
-                    <input type="number" id="anual-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center; font-weight: bold;" value="${n.nota_anual ?? ''}">
+                    <input type="number" id="anual-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center; font-weight: bold;" value="${escapeHTML(n.nota_anual ?? '')}">
                 </td>
                 
                 <!-- Nota Final -->
                 <td>
-                    <input type="number" id="final-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center; font-weight: bold; background-color: #fffde6;" value="${n.nota_final ?? ''}">
+                    <input type="number" id="final-${m.id}" min="1" max="10" step="1" style="width: 50px; text-align: center; font-weight: bold; background-color: #fffde6;" value="${escapeHTML(n.nota_final ?? '')}">
                 </td>
                 
                 <!-- Botón Guardar -->
@@ -677,9 +737,9 @@ window.cargarIntensificacionesEdicion = async function() {
         div.innerHTML = data.map(i => `
             <div class="elemento-lista" style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 12px; margin-bottom: 8px; border-left: 4px solid var(--color-secundario); border-radius: 4px;">
                 <div>
-                    <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${i.materia}</b></span><br>
-                    <small style="color: #475569; font-weight: 500;">⏱ Horario: ${i.horario}</small><br>
-                    <small style="color: #0284c7; font-weight: 600;">📌 ${i.dia}</small>
+                    <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${escapeHTML(i.materia)}</b></span><br>
+                    <small style="color: #475569; font-weight: 500;">⏱ Horario: ${escapeHTML(i.horario)}</small><br>
+                    <small style="color: #0284c7; font-weight: 600;">📌 ${escapeHTML(i.dia)}</small>
                 </div>
                 <button class="btn-secundario btn-tabla" style="color: var(--color-error); border: 1px solid #fca5a5; background: #fff5f5; width: auto; padding: 6px 12px; font-weight: bold;" onclick="window.eliminarFilaTrayectoria('intensificaciones', ${i.id}, 'int')">Eliminar 🗑</button>
             </div>
@@ -712,9 +772,9 @@ window.cargarRecursadasEdicion = async function() {
         div.innerHTML = data.map(r => `
             <div class="elemento-lista" style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 12px; margin-bottom: 8px; border-left: 4px solid var(--color-primario); border-radius: 4px;">
                 <div>
-                    <span style="font-size: 1rem; color: #0f172a;">🔄 <b>${r.materia}</b></span><br>
-                    <small style="color: #475569; font-weight: 600;">🏫 Curso: ${r.curso_recursada}</small><br>
-                    <small style="color: #475569; font-weight: 500;">⏱ Horario: ${r.horario}</small>
+                    <span style="font-size: 1rem; color: #0f172a;">🔄 <b>${escapeHTML(r.materia)}</b></span><br>
+                    <small style="color: #475569; font-weight: 600;">🏫 Curso: ${escapeHTML(r.curso_recursada)}</small><br>
+                    <small style="color: #475569; font-weight: 500;">⏱ Horario: ${escapeHTML(r.horario)}</small>
                 </div>
                 <button class="btn-secundario btn-tabla" style="color: var(--color-error); border: 1px solid #fca5a5; background: #fff5f5; width: auto; padding: 6px 12px; font-weight: bold;" onclick="window.eliminarFilaTrayectoria('recursadas', ${r.id}, 'rec')">Eliminar 🗑</button>
             </div>
@@ -727,8 +787,6 @@ window.cargarRecursadasEdicion = async function() {
 
 // 1. FUNCIÓN PARA CAMBIAR ENTRE PESTAÑAS (Boletín, Intensificar, Recursar, Obs)
 window.cambiarPestana = function(pestanaId) {
-    console.log("Cambiando a la pestaña:", pestanaId);
-    
     // Ocultar todos los bloques de contenido
     document.querySelectorAll(".tab-contenido").forEach(el => el.classList.add("oculto"));
     // Quitar el estado activo de todos los botones de las pestañas
@@ -758,7 +816,7 @@ window.eliminarFilaTrayectoria = async function(tabla, id, tipo) {
 
         if (error) throw error;
 
-        alert("Registro eliminado correctamente.");
+        toast("Registro eliminado correctamente.");
         
         // Refrescamos la pestaña correspondiente
         if (tipo === 'int') window.cargarIntensificacionesEdicion();
@@ -772,8 +830,6 @@ window.eliminarFilaTrayectoria = async function(tabla, id, tipo) {
 
 // 2. FUNCIÓN PARA GUARDAR LAS CALIFICACIONES DE UNA MATERIA INDIVIDUAL
 window.guardarFilaBoletin = async function(materiaId) {
-    console.log("Intentando guardar calificaciones para la materia ID:", materiaId);
-    
     try {
         // Capturar los valores ingresados en la fila correspondiente
         const p_inf = document.getElementById(`inf1-${materiaId}`).value;
@@ -826,7 +882,7 @@ window.guardarFilaBoletin = async function(materiaId) {
             throw resultadoError;
         }
 
-        alert("¡Calificación guardada y sincronizada correctamente en Supabase!");
+        toast("¡Calificación guardada y sincronizada correctamente en Supabase!");
 
     } catch (error) {
         console.error("Error crítico al guardar la fila del boletín:", error.message);
@@ -835,8 +891,6 @@ window.guardarFilaBoletin = async function(materiaId) {
 };
 
 async function inicializarAutocompletarMaterias(cursoEstudiante) {
-    console.log("Cargando lista de materias para autocompletar del curso:", cursoEstudiante);
-    
     const selectIntMateria = document.getElementById("int-materia");
     const selectRecMateria = document.getElementById("rec-materia");
     const selectIntDestino = document.getElementById("int-materia-destino");
@@ -856,7 +910,7 @@ async function inicializarAutocompletarMaterias(cursoEstudiante) {
         if (materias && materias.length > 0) {
             // Generamos las opciones base en MAYÚSCULAS mostrando el curso
             const opcionesHTML = materias.map(m => 
-                `<option value="${m.nombre_materia.toUpperCase()}">${m.nombre_materia.toUpperCase()} (${m.curso})</option>`
+                `<option value="${escapeHTML(m.nombre_materia).toUpperCase()}">${escapeHTML(m.nombre_materia).toUpperCase()} (${escapeHTML(m.curso)})</option>`
             ).join('');
             
             // Inyectamos en cada selector correspondiente
@@ -883,8 +937,6 @@ async function inicializarAutocompletarMaterias(cursoEstudiante) {
 
 
 window.guardarObservacionesAlumno = async function() {
-    console.log("Intentando guardar observaciones para el alumno ID:", alumnoSeleccionadoId);
-    
     if (!alumnoSeleccionadoId) {
         alert("Primero debes seleccionar un estudiante.");
         return;
@@ -900,7 +952,7 @@ window.guardarObservacionesAlumno = async function() {
 
         if (error) throw error;
 
-        alert("¡Observaciones guardadas y sincronizadas en Supabase con éxito!");
+        toast("¡Observaciones guardadas y sincronizadas en Supabase con éxito!");
 
     } catch (err) {
         console.error("Error al guardar observaciones:", err.message);
@@ -950,7 +1002,7 @@ window.procesarAltaIntensificacion = async function(event) {
 
         if (error) throw error;
 
-        alert("¡Materia a intensificar guardada con éxito!");
+        toast("¡Materia a intensificar guardada con éxito!");
         document.getElementById("form-intensificar").reset();
         
         // Refrescamos la lista de abajo para renderizar la nueva tarjeta con su botón eliminar
@@ -965,7 +1017,6 @@ window.procesarAltaIntensificacion = async function(event) {
 
 window.procesarAltaRecursada = async function(event) {
     event.preventDefault();
-    console.log("Procesando alta de recursada para el alumno ID:", alumnoSeleccionadoId);
 
     if (!alumnoSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
 
@@ -990,7 +1041,7 @@ window.procesarAltaRecursada = async function(event) {
 
         if (error) throw error;
 
-        alert("¡Materia a recursar guardada con éxito!");
+        toast("¡Materia a recursar guardada con éxito!");
         document.getElementById("form-recursar").reset();
         
         // Recargamos el listado visual de abajo para que la preceptora vea que se agregó
@@ -1018,11 +1069,14 @@ window.cargarListadoMateriasParaModificar = async function() {
 
         contenedor.innerHTML = materias.map(m => `
             <div style="display:flex; justify-content:space-between; align-items:center; background:#f1f5f9; padding:6px 10px; border-radius:6px; font-size:0.85rem;">
-                <span><b>${m.siglas}</b> - ${m.nombre_materia.toUpperCase()} (${m.curso})</span>
+                <span><b>${escapeHTML(m.siglas)}</b> - ${escapeHTML(m.nombre_materia).toUpperCase()} (${escapeHTML(m.curso)})</span>
                 <button type="button" style="color:var(--color-error); background:none; font-weight:bold; width:auto; padding:2px 6px;" onclick="window.eliminarMateriaEscuela(${m.id})">❌</button>
             </div>
         `).join('');
-    } catch(err) {}
+    } catch (err) {
+        console.error("Error al listar materias:", err.message);
+        contenedor.innerHTML = `<p style="font-size:0.85rem; color:#ef4444;">No se pudo cargar el listado de materias.</p>`;
+    }
 };
 
 window.eliminarMateriaEscuela = async function(materiaId) {
@@ -1030,10 +1084,13 @@ window.eliminarMateriaEscuela = async function(materiaId) {
 
     try {
         await window.supabaseCliente.from('materias').delete().eq('id', materiaId);
-        alert("Materia eliminada correctamente.");
+        toast("Materia eliminada correctamente.");
         window.cargarListadoMateriasParaModificar();
         if (alumnoSeleccionadoId) cargarBoletinEdicion(); // Recargar el boletín si hay ficha abierta
-    } catch (err) {}
+    } catch (err) {
+        console.error("Error al eliminar materia:", err.message);
+        alert("No se pudo eliminar la materia. Revisá la conexión.");
+    }
 };
 
 /* ==========================================================================
@@ -1045,6 +1102,7 @@ function mostrarPanelCargaNotas() {
     // Si el formulario de "Registrar Nuevo Estudiante" está abierto, lo cerramos
     // primero para que nunca queden los dos formularios abiertos a la vez.
     cerrarFormularioNuevoAlumno();
+    cerrarPanelVerEstudiantes();
 
     document.getElementById("seccion-carga-notas").style.display = "block";
     document.getElementById("seccion-carga-notas").scrollIntoView({ behavior: 'smooth' });
@@ -1107,7 +1165,7 @@ async function cargarMateriasPorCurso() {
         // Rellenamos el selector de materias
         let opciones = '<option value="">-- Elegir Materia --</option>';
         materias.forEach(mat => {
-            opciones += `<option value="${mat.id}">${mat.nombre_materia}</option>`;
+            opciones += `<option value="${escapeHTML(mat.id)}">${escapeHTML(mat.nombre_materia)}</option>`;
         });
         selectMateria.innerHTML = opciones;
         selectMateria.disabled = false;
@@ -1180,7 +1238,7 @@ async function cargarPlanillaEstudiantes() {
             HTMLFilas += `
                 <tr class="fila-nota-estudiante" data-estudiante-id="${alu.id}">
                     <td style="font-weight: 600; padding: 12px; vertical-align: middle;">
-                        ${alu.apellido.toUpperCase()}, ${alu.nombre}
+                        ${escapeHTML(alu.apellido).toUpperCase()}, ${escapeHTML(alu.nombre)}
                     </td>
                     <td style="text-align: center; padding: 12px; vertical-align: middle;">
                         ${campoCalificacion}
@@ -1278,7 +1336,7 @@ async function guardarNotasGenerales() {
 
         if (error) throw error;
 
-        alert("¡Excelente! Todas las calificaciones se actualizaron y guardaron correctamente. 💾✨");
+        toast("¡Excelente! Todas las calificaciones se actualizaron y guardaron correctamente. 💾✨");
         
         // Refrescamos la planilla para asegurar la consistencia visual
         await cargarPlanillaEstudiantes();
@@ -1297,9 +1355,11 @@ async function guardarNotasGenerales() {
    MÓDULO: VER / MODIFICAR ESTUDIANTES POR CURSO
    ========================================================================== */
 
-const LISTA_CURSOS_CON_EGRESADO = [...LISTA_CURSOS, "EGRESADO"];
-
 function mostrarPanelVerEstudiantes() {
+    // Cerramos el otro panel para que nunca queden dos abiertos a la vez
+    cerrarPanelCargaNotas();
+    cerrarFormularioNuevoAlumno();
+
     document.getElementById("seccion-ver-estudiantes").style.display = "block";
     document.getElementById("seccion-buscador-estudiantes").style.display = "none"; // Ocultamos el buscador general
     document.getElementById("seccion-ver-estudiantes").scrollIntoView({ behavior: 'smooth' });
@@ -1313,14 +1373,6 @@ function cerrarPanelVerEstudiantes() {
     document.getElementById("ver-select-curso").value = "";
     document.getElementById("tbody-ver-estudiantes").innerHTML = `<tr><td colspan="4" class="text-center" style="padding:20px;color:#718096;">Seleccioná un curso para ver a sus estudiantes.</td></tr>`;
     document.getElementById("bloque-guardar-cursos").style.display = "none";
-}
-
-function inicializarSelectVerCurso() {
-    const select = document.getElementById("ver-select-curso");
-    if (select.dataset.inicializado) return; // solo una vez
-    select.innerHTML = '<option value="">-- Elegir Curso --</option>' +
-        LISTA_CURSOS.map(c => `<option value="${c}">${c}</option>`).join('');
-    select.dataset.inicializado = "true";
 }
 
 async function cargarEstudiantesPorCursoParaEdicion() {
@@ -1427,7 +1479,7 @@ async function guardarCambiosCursos() {
         const conError = resultados.find(r => r.error);
         if (conError) throw conError.error;
 
-        alert(`¡Se actualizó el curso de ${cambios.length} estudiante(s) correctamente!`);
+        toast(`¡Se actualizó el curso de ${cambios.length} estudiante(s) correctamente!`);
         cargarEstudiantesPorCursoParaEdicion(); // refresca (algunos ya no pertenecen a este curso)
 
     } catch (err) {

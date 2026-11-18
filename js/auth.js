@@ -43,9 +43,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     password: password,
                 });
 
-                if (error) {
+                if (error || !data?.user?.id) {
                     mensajeErrorPersonal.textContent = "Error: Credenciales incorrectas.";
-                    console.error("Error de autenticación:", error.message);
+                    console.error("Error de autenticación:", error?.message || "El servidor no devolvió un usuario válido.");
                     return;
                 }
 

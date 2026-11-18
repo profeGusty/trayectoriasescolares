@@ -1,3 +1,15 @@
+// Escapa caracteres especiales de HTML para insertar datos de la base dentro de
+// innerHTML sin riesgo de romper el marcado ni exponer a XSS. (Misma función que
+// usa panel.js; se replica acá porque esta página no carga ese archivo.)
+function escapeHTML(texto) {
+    return String(texto ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     // 1. Obtener el DNI desde los parámetros de la URL
     const parametros = new URLSearchParams(window.location.search);
@@ -10,38 +22,38 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     try {
-        // 2. Buscar los datos básicos del alumno
-        const { data: alumno, error: errAlumno } = await supabaseCliente
-            .from('estudiantes')
-            .select('*')
-            .eq('dni', dniEstudiante)
-            .single();
+        // 2. Traemos TODA la trayectoria a través de la RPC segura.
+        //    La función valida el DNI en la base y devuelve únicamente los datos
+        //    de ese alumno (nunca un listado completo de la tabla).
+        const { data: respuesta, error } = await supabaseCliente.rpc('consultar_trayectoria', {
+            p_dni: dniEstudiante
+        });
 
-        if (errAlumno || !alumno) {
+        if (error) throw error;
+
+        if (!respuesta || !respuesta.encontrado) {
             alert("Estudiante no encontrado.");
             window.location.href = "index.html";
             return;
         }
 
-        // Renderizar datos del encabezado
+        const alumno = respuesta.alumno;
+        const intensificaciones = respuesta.intensificaciones || [];
+        const recursadas = respuesta.recursadas || [];
+        const boletin = respuesta.boletin || [];
+
+        // Renderizar datos del encabezado (textContent: sin riesgo de HTML)
         document.getElementById("nombre-alumno").textContent = `${alumno.apellido}, ${alumno.nombre}`;
         document.getElementById("curso-alumno").textContent = `Curso Actual: ${alumno.curso_actual}`;
         document.getElementById("dni-visual").textContent = `DNI: ${alumno.dni}`;
-        if(alumno.observaciones) {
+        if (alumno.observaciones) {
             document.getElementById("texto-observaciones").textContent = alumno.observaciones;
         }
 
-        // Cambiamos el título del documento: muchos navegadores usan el <title>
-        // como nombre sugerido de archivo al elegir "Guardar como PDF" desde el
-        // diálogo de impresión, así que en vez de "Mi Trayectoria Escolar" para
-        // todos los alumnos, sugerimos algo identificable para cada uno.
+        // Título del documento para sugerir un nombre al guardar como PDF
         document.title = `Trayectoria - ${alumno.apellido}, ${alumno.nombre} (DNI ${alumno.dni})`;
 
-        // Botón "Descargar PDF": dispara la función de impresión del navegador.
-        // El usuario elige "Guardar como PDF" como destino de impresión, y como
-        // el reporte tiene su propia hoja de estilos para impresión (ver
-        // trayectoria.css, @media print), el resultado mantiene el mismo
-        // formato, logo y apartados que la página en pantalla.
+        // Botón "Descargar PDF"
         const btnDescargarPdf = document.getElementById("btn-descargar-pdf");
         if (btnDescargarPdf) {
             btnDescargarPdf.addEventListener("click", () => {
@@ -56,25 +68,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
         }
 
-        const estudianteId = alumno.id;
-
-        // 3. Consultar intensificaciones, recursadas y boletín de forma simultánea
-        const [resIntensifica, resRecursadas, resBoletin] = await Promise.all([
-           supabaseCliente.from('intensificaciones').select('*').eq('estudiante_id', estudianteId),
-            supabaseCliente.from('recursadas').select('*').eq('estudiante_id', estudianteId),
-           supabaseCliente.from('boletines').select('*, materias(nombre_materia)').eq('estudiante_id', estudianteId)
-        ]);
-
         // --- Renderizar Intensificaciones ---
-         const contenedorInten = document.getElementById("lista-intensificaciones");
-        if (resIntensifica.data && resIntensifica.data.length > 0) {
-            contenedorInten.innerHTML = resIntensifica.data.map(i => {
-                // Removemos la palabra fija "Horario:" y unimos las dos partes de forma limpia
-                // i.dia ya contiene la cadena "Intensifica en: MATERIA (CURSO)"
+        const contenedorInten = document.getElementById("lista-intensificaciones");
+        if (intensificaciones.length > 0) {
+            contenedorInten.innerHTML = intensificaciones.map(i => {
+                // i.dia contiene "Intensifica en: MATERIA (CURSO)"
                 // i.horario contiene "Lunes de 7:30 a 9:30 y Martes de 9:50 a 11:50"
                 return `
                     <div class="elemento-lista">
-                        <strong>${i.materia.toUpperCase()}</strong> — ${i.dia} de ${i.horario}
+                        <strong>${escapeHTML(i.materia).toUpperCase()}</strong> — ${escapeHTML(i.dia)} de ${escapeHTML(i.horario)}
                     </div>
                 `;
             }).join('');
@@ -84,16 +86,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         // --- Renderizar Recursadas ---
         const contenedorRecur = document.getElementById("lista-recursadas");
-        if (resRecursadas.data && resRecursadas.data.length > 0) {
-            contenedorRecur.innerHTML = resRecursadas.data.map(r => {
-                // Limpiamos los textos redundantes si se cargaron con la palabra 'Asignado' en la base de datos
+        if (recursadas.length > 0) {
+            contenedorRecur.innerHTML = recursadas.map(r => {
                 let horarioLimpio = r.horario || '';
                 horarioLimpio = horarioLimpio.replace("(Asignado - ", "(").replace("Asignado - ", "");
 
-                // Formateamos para que diga exactamente: MATERIA en CURSO (HORARIO)
                 return `
                     <div class="elemento-lista">
-                        <strong>${r.materia.toUpperCase()}</strong> en <b>${r.curso_recursada}</b> (${horarioLimpio})
+                        <strong>${escapeHTML(r.materia).toUpperCase()}</strong> en <b>${escapeHTML(r.curso_recursada)}</b> (${escapeHTML(horarioLimpio)})
                     </div>
                 `;
             }).join('');
@@ -102,33 +102,30 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         // --- Renderizar Boletín ---
-               // --- Renderizar Boletín (Actualizado) ---
         const cuerpoBoletin = document.getElementById("cuerpo-boletin");
-        
-        // Cambio 1: Modificar dinámicamente el título del boletín con el curso y año
+
         const anioActual = new Date().getFullYear();
         const tituloBoletin = document.querySelector(".tarjeta-boletin h2");
         if (tituloBoletin) {
             tituloBoletin.textContent = `📊 Boletín de Calificaciones — ${alumno.curso_actual} (${anioActual})`;
         }
 
-        if (resBoletin.data && resBoletin.data.length > 0) {
-            cuerpoBoletin.innerHTML = resBoletin.data.map(b => {
+        if (boletin.length > 0) {
+            cuerpoBoletin.innerHTML = boletin.map(b => {
                 const claseInf1 = b.primer_informe === 'TEA' ? 'valorativo-tea' : b.primer_informe === 'TEP' ? 'valorativo-tep' : b.primer_informe === 'TED' ? 'valorativo-ted' : '';
                 const claseInf2 = b.segundo_informe === 'TEA' ? 'valorativo-tea' : b.segundo_informe === 'TEP' ? 'valorativo-tep' : b.segundo_informe === 'TED' ? 'valorativo-ted' : '';
-                
-                // Forzar el nombre de la materia a MAYÚSCULAS
-                const nombreMateriaMayuscula = (b.materias?.nombre_materia || 'Materia sin nombre').toUpperCase();
-                
+
+                const nombreMateriaMayuscula = escapeHTML(b.nombre_materia || 'Materia sin nombre').toUpperCase();
+
                 return `
                     <tr>
                         <td style="text-align: left; font-weight: 600;">${nombreMateriaMayuscula}</td>
-                        <td class="${claseInf1}">${b.primer_informe || '-'}</td>
-                        <td><b>${b.primer_cuatrimestre ?? '-'}</b></td>
-                        <td class="${claseInf2}">${b.segundo_informe || '-'}</td>
-                        <td><b>${b.segundo_cuatrimestre ?? '-'}</b></td>
-                        <td><strong>${b.nota_anual ?? '-'}</strong></td>
-                        <td><span class="nota-final-destacada">${b.nota_final ?? '-'}</span></td>
+                        <td class="${claseInf1}">${escapeHTML(b.primer_informe) || '-'}</td>
+                        <td><b>${escapeHTML(b.primer_cuatrimestre ?? '-')}</b></td>
+                        <td class="${claseInf2}">${escapeHTML(b.segundo_informe) || '-'}</td>
+                        <td><b>${escapeHTML(b.segundo_cuatrimestre ?? '-')}</b></td>
+                        <td><strong>${escapeHTML(b.nota_anual ?? '-')}</strong></td>
+                        <td><span class="nota-final-destacada">${escapeHTML(b.nota_final ?? '-')}</span></td>
                     </tr>
                 `;
             }).join('');
@@ -136,11 +133,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             cuerpoBoletin.innerHTML = `<tr><td colspan="7" class="text-center">No hay materias cargadas para este curso en el ciclo actual.</td></tr>`;
         }
 
-
     } catch (error) {
         console.error("Error cargando la trayectoria:", error);
         alert("Ocurrió un inconveniente al conectar con los servidores.");
     }
 });
-
-
