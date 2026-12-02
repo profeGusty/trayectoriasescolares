@@ -11,7 +11,7 @@ SELECT tablename,
 FROM pg_tables
 WHERE schemaname = 'public'
   AND tablename IN ('estudiantes','materias','boletines',
-                    'intensificaciones','recursadas','perfiles_personal')
+                    'mesas_examinadoras','recursadas','perfiles_personal')
 ORDER BY tablename;
 
 -- 2) ¿Existe la función RPC y la pueden ejecutar anon/authenticated?
@@ -31,7 +31,8 @@ JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname = 'consultar_trayectoria';
 
 -- 3) Probar la RPC con un DNI real (reemplazá el valor)
---    Debe devolver {"encontrado": true, ...} con los datos del alumno.
+--    Debe devolver {"encontrado": true, ...} con los datos del alumno
+--    (la clave "mesas" reemplazó a "intensificaciones").
 SELECT public.consultar_trayectoria('45678912');
 
 -- 4) ¿Qué perfiles del personal existen?
@@ -48,7 +49,7 @@ WHERE p.id IS NULL;
 SELECT 'estudiantes' AS tabla, count(*) FROM public.estudiantes
 UNION ALL SELECT 'materias',       count(*) FROM public.materias
 UNION ALL SELECT 'boletines',      count(*) FROM public.boletines
-UNION ALL SELECT 'intensificaciones', count(*) FROM public.intensificaciones
+UNION ALL SELECT 'mesas_examinadoras', count(*) FROM public.mesas_examinadoras
 UNION ALL SELECT 'recursadas',     count(*) FROM public.recursadas;
 
 -- 7) DNIs duplicados (debe devolver 0 filas; si no, hay datos sucios)

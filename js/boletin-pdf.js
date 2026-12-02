@@ -57,14 +57,16 @@ window.exportarBoletinAlumno = async function () {
 
         if (errAlumno) throw errAlumno;
 
-        // 2) Materias del curso del alumno + boletín con notas guardadas
-        const [resMaterias, resBoletin] = await Promise.all([
+        // 2) Materias del curso, boletín con notas y mesas examinadoras aprobadas
+        const [resMaterias, resBoletin, resMesas] = await Promise.all([
             window.supabaseCliente.from('materias').select('*').eq('curso', alumno.curso_actual).order('nombre_materia'),
-            window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', idAlumno)
+            window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', idAlumno),
+            window.supabaseCliente.from('mesas_examinadoras').select('*').eq('estudiante_id', idAlumno).eq('estado', 'aprobada')
         ]);
 
         const materias = resMaterias.data || [];
         const notas = resBoletin.data || [];
+        const mesasAprobadas = resMesas.data || [];
 
         // 3) Armar filas de la tabla (solo materias del curso actual)
         const filas = materias.map(m => {
@@ -78,6 +80,19 @@ window.exportarBoletinAlumno = async function () {
                 n.nota_anual ?? '',
                 n.nota_final ?? ''
             ];
+        });
+
+        // Las mesas aprobadas también se reflejan en el boletín con nota y fecha.
+        mesasAprobadas.forEach(m => {
+            const nombre = m.curso_materia
+                ? `${m.materia.toUpperCase()} (${m.curso_materia})`
+                : m.materia.toUpperCase();
+            filas.push([
+                `${nombre} (Mesa ${m.periodo})`,
+                '', '', '', '',
+                m.nota ?? '',
+                m.nota ?? ''
+            ]);
         });
 
         // 4) Generar el PDF
@@ -138,6 +153,30 @@ window.exportarBoletinAlumno = async function () {
 
         let posY = doc.lastAutoTable.finalY + 10;
         const alturaPagina = doc.internal.pageSize.getHeight();
+
+        // --- Detalle de mesas examinadoras aprobadas (nota + fecha de examen) ---
+        if (mesasAprobadas.length > 0) {
+            if (posY > alturaPagina - 45) {
+                doc.addPage();
+                posY = 20;
+            }
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10);
+            doc.text("DETALLE DE MESAS EXAMINADORAS APROBADAS:", 10, posY);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9);
+            mesasAprobadas.forEach((m, idx) => {
+                const nombre = m.curso_materia
+                    ? `${m.materia.toUpperCase()} (${m.curso_materia})`
+                    : m.materia.toUpperCase();
+                doc.text(
+                    `${idx + 1}. ${nombre} — Periodo: ${m.periodo} — Nota: ${m.nota} — Rindió el: ${m.fecha_examen}`,
+                    14,
+                    posY + 6 + idx * 5
+                );
+            });
+            posY += 6 + mesasAprobadas.length * 5;
+        }
 
         // --- Observaciones ---
         if (alumno.observaciones && alumno.observaciones.trim()) {

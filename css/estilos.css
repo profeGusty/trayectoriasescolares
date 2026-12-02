@@ -254,3 +254,38 @@ button {
         max-width: none;
     }
 }
+
+/* ==========================================================================
+   COMBOBOX DE MATERIAS PARA MESA EXAMINADORA
+   Desplegable con búsqueda: se abre con todas las materias y filtra al escribir.
+   ========================================================================== */
+.combobox-opciones .opcion-mesa {
+    padding: 9px 12px;
+    cursor: pointer;
+    font-size: 0.92rem;
+    color: var(--color-texto);
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.combobox-opciones .opcion-mesa:last-child {
+    border-bottom: none;
+}
+
+.combobox-opciones .opcion-mesa:hover,
+.combobox-opciones .opcion-mesa.activo {
+    background: #eff6ff;
+    color: var(--color-primario);
+    font-weight: 600;
+}
+
+.combobox-opciones .opcion-mesa .curso {
+    color: #64748b;
+    font-weight: 400;
+    font-size: 0.85rem;
+}
+
+.combobox-opciones .sin-resultados {
+    padding: 10px 12px;
+    color: #64748b;
+    font-size: 0.9rem;
+}

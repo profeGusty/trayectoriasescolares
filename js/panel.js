@@ -172,6 +172,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     // 2. INYECTAR OPCIONES PREESTABLECIDAS EN LOS SELECTS DE LA PÁGINA
     inicializarSelectoresGlobales();
 
+    // Autocompletar de mesas: TODAS las materias (incluye años anteriores)
+    cargarTodasLasMateriasParaMesa();
+
     // Agregamos "EGRESADO" solo al filtro del buscador general, sin afectar
     // los selects de inscripción/materia/recursada que no deben ofrecerlo
     const selectFiltro = document.getElementById("select-filtro-curso");
@@ -229,24 +232,24 @@ function inicializarSelectoresGlobales() {
         select.innerHTML = LISTA_CURSOS.map(c => `<option value="${c}">${c}</option>`).join('');
     });
 
-    // Días (Bloque 1)
-    document.querySelectorAll("#int-dia, #rec-dia").forEach(select => {
+    // Días (Bloque 1) — solo recursadas (las mesas examinadoras no usan horario semanal)
+    document.querySelectorAll("#rec-dia").forEach(select => {
         select.innerHTML = LISTA_DIAS.map(d => `<option value="${d}">${d}</option>`).join('');
     });
 
-    // Días (Bloque 2 Opcional)
-    document.querySelectorAll("#int-dia-2, #rec-dia-2").forEach(select => {
+    // Días (Bloque 2 Opcional) — solo recursadas
+    document.querySelectorAll("#rec-dia-2").forEach(select => {
         select.innerHTML = `<option value="">-- No requiere segundo día --</option>` + 
                            LISTA_DIAS.map(d => `<option value="${d}">${d}</option>`).join('');
     });
 
-    // Horarios (Bloque 1)
-    document.querySelectorAll("#int-horario, #rec-horario").forEach(select => {
+    // Horarios (Bloque 1) — solo recursadas
+    document.querySelectorAll("#rec-horario").forEach(select => {
         select.innerHTML = LISTA_HORARIOS.map(h => `<option value="${h}">${h}</option>`).join('');
     });
 
-    // Horarios (Bloque 2 Opcional)
-    document.querySelectorAll("#int-horario-2, #rec-horario-2").forEach(select => {
+    // Horarios (Bloque 2 Opcional) — solo recursadas
+    document.querySelectorAll("#rec-horario-2").forEach(select => {
         select.innerHTML = `<option value="">-- No requiere segundo horario --</option>` + 
                            LISTA_HORARIOS.map(h => `<option value="${h}">${h}</option>`).join('');
     });
@@ -431,7 +434,7 @@ async function ejecutarBusqueda() {
     const tabla = document.getElementById("resultados-estudiantes");
 
     // Antes: al ejecutar una nueva búsqueda, el panel de edición del alumno
-    // seleccionado anteriormente (boletín, intensificaciones, recursadas, etc.)
+    // seleccionado anteriormente (boletín, mesas examinadoras, recursadas, etc.)
     // seguía visible con sus datos viejos. Lo ocultamos y reseteamos acá para
     // que cada nueva búsqueda arranque "limpia", sin datos de un alumno anterior.
     ocultarPanelEdicionAlumno();
@@ -558,8 +561,8 @@ function ocultarPanelEdicionAlumno() {
     if (textareaObs) textareaObs.value = "";
 
     document.getElementById("tabla-edicion-boletin").innerHTML = "";
-    const listaInt = document.getElementById("lista-int-cargar");
-    if (listaInt) listaInt.innerHTML = "";
+    const listaMesas = document.getElementById("lista-mesas-cargar");
+    if (listaMesas) listaMesas.innerHTML = "";
     const listaRec = document.getElementById("lista-rec-cargar");
     if (listaRec) listaRec.innerHTML = "";
 
@@ -573,7 +576,7 @@ function ocultarPanelEdicionAlumno() {
 async function seleccionarEstudiante(id, nombre, dni, curso, obs) {
     // Si ya había otro alumno cargado, limpiamos su panel antes de mostrar
     // los datos del nuevo para que no se mezclen ni queden restos visibles
-    // mientras se cargan boletín/intensificaciones/recursadas del alumno nuevo.
+    // mientras se cargan boletín/mesas/recursadas del alumno nuevo.
     if (alumnoSeleccionadoId && alumnoSeleccionadoId !== id) {
         ocultarPanelEdicionAlumno();
     }
@@ -591,7 +594,7 @@ async function seleccionarEstudiante(id, nombre, dni, curso, obs) {
     await inicializarAutocompletarMaterias(curso);
 
     cargarBoletinEdicion();
-    cargarIntensificacionesEdicion();
+    cargarMesasEdicion();
     cargarRecursadasEdicion();
 }
 
@@ -716,37 +719,125 @@ async function cargarBoletinEdicion() {
 }
 // --- FUNCIONES DE CARGA REQUERIDAS POR SELECCIONAR_ESTUDIANTE ---
 
-window.cargarIntensificacionesEdicion = async function() {
-    const div = document.getElementById("lista-int-cargar");
+window.cargarMesasEdicion = async function() {
+    const div = document.getElementById("lista-mesas-cargar");
     if (!div) return;
 
     try {
         const { data, error } = await window.supabaseCliente
-            .from('intensificaciones')
+            .from('mesas_examinadoras')
             .select('*')
-            .eq('estudiante_id', alumnoSeleccionadoId);
+            .eq('estudiante_id', alumnoSeleccionadoId)
+            .order('id');
 
         if (error) throw error;
 
         if (!data || data.length === 0) {
-            div.innerHTML = `<p style="color:#64748b; font-size:0.9rem;">No hay materias a intensificar cargadas.</p>`;
+            div.innerHTML = `<p style="color:#64748b; font-size:0.9rem;">No hay materias en Mesa Examinadora.</p>`;
             return;
         }
 
-        // Dibujamos las tarjetas limpias con el botón de eliminar visible
-        div.innerHTML = data.map(i => `
-            <div class="elemento-lista" style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 12px; margin-bottom: 8px; border-left: 4px solid var(--color-secundario); border-radius: 4px;">
-                <div>
-                    <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${escapeHTML(i.materia)}</b></span><br>
-                    <small style="color: #475569; font-weight: 500;">⏱ Horario: ${escapeHTML(i.horario)}</small><br>
-                    <small style="color: #0284c7; font-weight: 600;">📌 ${escapeHTML(i.dia)}</small>
+        const nombresPeriodo = { agosto: 'Agosto', diciembre: 'Diciembre', marzo: 'Marzo' };
+
+        div.innerHTML = data.map(m => {
+            const aprobada = m.estado === 'aprobada';
+            const opcionesPeriodo = ['agosto', 'diciembre', 'marzo'].map(p =>
+                `<option value="${p}" ${p === m.periodo ? 'selected' : ''}>${nombresPeriodo[p]}</option>`
+            ).join('');
+
+            return `
+            <div class="elemento-lista" style="background: #f8fafc; padding: 12px; margin-bottom: 10px; border-left: 4px solid ${aprobada ? 'var(--color-exito)' : 'var(--color-secundario)'}; border-radius: 4px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+                    <div>
+                        <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${escapeHTML(m.materia).toUpperCase()}</b>${m.curso_materia ? ` <small style="color:#64748b;">(${escapeHTML(m.curso_materia)})</small>` : ''}</span><br>
+                        <small style="color: #475569;">Periodo: <b>${escapeHTML(nombresPeriodo[m.periodo] || m.periodo)}</b></small><br>
+                        <small style="color: ${aprobada ? 'var(--color-exito)' : '#64748b'}; font-weight: 600;">
+                            ${aprobada
+                                ? `✅ Aprobada — Nota: ${escapeHTML(m.nota)} — Fecha: ${escapeHTML(m.fecha_examen)}`
+                                : '⏳ Pendiente de acreditación'}
+                        </small>
+                    </div>
+                    <button class="btn-secundario btn-tabla" style="color: var(--color-error); border: 1px solid #fca5a5; background: #fff5f5; width: auto; padding: 6px 12px; font-weight: bold;" onclick="window.eliminarFilaTrayectoria('mesas_examinadoras', ${m.id}, 'mesa')">Eliminar 🗑</button>
                 </div>
-                <button class="btn-secundario btn-tabla" style="color: var(--color-error); border: 1px solid #fca5a5; background: #fff5f5; width: auto; padding: 6px 12px; font-weight: bold;" onclick="window.eliminarFilaTrayectoria('intensificaciones', ${i.id}, 'int')">Eliminar 🗑</button>
+
+                <div class="edicion-mesa" style="margin-top: 10px; border-top: 1px solid #e2e8f0; padding-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;">
+                    <div class="campo-grupo" style="margin: 0; flex: 1; min-width: 120px;">
+                        <label style="font-size:0.8rem;">Periodo</label>
+                        <select id="mesa-per-${m.id}" ${aprobada ? 'disabled' : ''}>
+                            ${opcionesPeriodo}
+                        </select>
+                    </div>
+                    <div class="campo-grupo" style="margin: 0; flex: 1; min-width: 120px;">
+                        <label style="font-size:0.8rem;">Estado</label>
+                        <select id="mesa-est-${m.id}" onchange="toggleCamposAprobacion(${m.id})">
+                            <option value="pendiente" ${!aprobada ? 'selected' : ''}>Pendiente</option>
+                            <option value="aprobada" ${aprobada ? 'selected' : ''}>Aprobada</option>
+                        </select>
+                    </div>
+                    <div class="campo-grupo" id="mesa-fechagrupo-${m.id}" style="margin: 0; flex: 1; min-width: 120px; ${aprobada ? '' : 'display:none;'}">
+                        <label style="font-size:0.8rem;">Fecha de examen</label>
+                        <input type="date" id="mesa-fecha-${m.id}" value="${escapeHTML(m.fecha_examen || '')}">
+                    </div>
+                    <div class="campo-grupo" id="mesa-notagrupo-${m.id}" style="margin: 0; flex: 1; min-width: 80px; ${aprobada ? '' : 'display:none;'}">
+                        <label style="font-size:0.8rem;">Nota (1-10)</label>
+                        <input type="number" id="mesa-nota-${m.id}" min="1" max="10" step="1" value="${escapeHTML(m.nota ?? '')}">
+                    </div>
+                    <button class="btn-principal btn-tabla btn-azul" style="width:auto; padding: 6px 12px;" onclick="guardarMesaEdicion(${m.id})">💾 Guardar</button>
+                </div>
             </div>
-        `).join('');
+        `}).join('');
 
     } catch (err) {
-        console.error(err);
+        console.error("Error al cargar mesas:", err.message);
+        div.innerHTML = `<p style="color:var(--color-error); font-size:0.9rem;">No se pudieron cargar las mesas examinadoras.</p>`;
+    }
+};
+
+// Muestra u oculta fecha y nota según el estado elegido en la edición de una mesa
+window.toggleCamposAprobacion = function(id) {
+    const estado = document.getElementById(`mesa-est-${id}`).value;
+    const mostrar = estado === 'aprobada';
+    document.getElementById(`mesa-fechagrupo-${id}`).style.display = mostrar ? '' : 'none';
+    document.getElementById(`mesa-notagrupo-${id}`).style.display = mostrar ? '' : 'none';
+};
+
+// Guarda los cambios editados de una mesa examinadora
+window.guardarMesaEdicion = async function(id) {
+    const estado = document.getElementById(`mesa-est-${id}`).value;
+    const periodoSelect = document.getElementById(`mesa-per-${id}`);
+    const periodo = periodoSelect.value; // si está deshabilitada, conserva el valor original
+
+    let fechaExamen = null;
+    let nota = null;
+
+    if (estado === 'aprobada') {
+        fechaExamen = document.getElementById(`mesa-fecha-${id}`).value;
+        const notaRaw = document.getElementById(`mesa-nota-${id}`).value;
+        if (!fechaExamen || notaRaw === '') {
+            alert("Para una mesa aprobada, completá la fecha de examen y la nota.");
+            return;
+        }
+        nota = parseInt(notaRaw, 10);
+    }
+
+    try {
+        const { error } = await window.supabaseCliente
+            .from('mesas_examinadoras')
+            .update({
+                periodo,
+                estado,
+                fecha_examen: fechaExamen,
+                nota
+            })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        toast("Mesa examinadora actualizada correctamente.");
+        window.cargarMesasEdicion();
+    } catch (err) {
+        console.error("Error al guardar mesa:", err.message);
+        alert("No se pudo guardar la mesa examinadora: " + err.message);
     }
 };
 
@@ -819,7 +910,7 @@ window.eliminarFilaTrayectoria = async function(tabla, id, tipo) {
         toast("Registro eliminado correctamente.");
         
         // Refrescamos la pestaña correspondiente
-        if (tipo === 'int') window.cargarIntensificacionesEdicion();
+        if (tipo === 'mesa') window.cargarMesasEdicion();
         if (tipo === 'rec') window.cargarRecursadasEdicion();
 
     } catch (err) {
@@ -890,10 +981,153 @@ window.guardarFilaBoletin = async function(materiaId) {
     }
 };
 
+// ============================================================================
+// COMBOBOX DE MATERIAS PARA MESA EXAMINADORA
+// Desplegable propio: se abre con TODAS las materias al hacer foco/click y
+// filtra en tiempo real mientras se escribe (por nombre o curso, sin tildes).
+// Navegación con teclado: ↑/↓, Enter, Esc. Sin librerías externas.
+// ============================================================================
+
+let materiasParaMesa = [];      // [{ nombre, curso, etiqueta }]
+let indiceMesaActivo = -1;      // índice resaltado con el teclado
+let opcionesMesaVisibles = [];  // opciones filtradas actualmente
+
+// Normaliza para comparar: mayúsculas y sin acentos.
+function normalizarMesa(texto) {
+    return String(texto || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+}
+
+function renderizarOpcionesMesa(filtro = '') {
+    const lista = document.getElementById("lista-materias-mesa");
+    const input = document.getElementById("mesa-materia");
+    if (!lista) return;
+
+    const f = normalizarMesa(filtro).trim();
+    opcionesMesaVisibles = materiasParaMesa.filter(m =>
+        !f || normalizarMesa(m.etiqueta).includes(f)
+    );
+
+    indiceMesaActivo = -1;
+
+    if (opcionesMesaVisibles.length === 0) {
+        lista.innerHTML = `<div class="sin-resultados">No hay materias que coincidan.</div>`;
+    } else {
+        lista.innerHTML = opcionesMesaVisibles.map((m, idx) => `
+            <div class="opcion-mesa" data-indice="${idx}">
+                ${escapeHTML(m.nombre)} <span class="curso">(${escapeHTML(m.curso)})</span>
+            </div>
+        `).join('');
+    }
+    lista.style.display = 'block';
+}
+
+function abrirDesplegableMesa() {
+    const input = document.getElementById("mesa-materia");
+    // Al abrir sin texto, mostramos todas; si hay texto, mostramos filtradas.
+    const filtro = (input.value && input.value !== '') ? input.value : '';
+    renderizarOpcionesMesa(filtrarValorMesa(filtro));
+}
+
+// Si el input ya tiene una etiqueta elegida (Nombre (Curso)), al abrir mostramos
+// todas para permitir cambiar; si el usuario escribió texto parcial, filtramos.
+function filtrarValorMesa(valor) {
+    // Si coincide exactamente con una etiqueta completa, no filtramos (mostrar todas)
+    const completo = materiasParaMesa.some(m => m.etiqueta.toUpperCase() === valor.toUpperCase());
+    return completo ? '' : valor;
+}
+
+function seleccionarOpcionMesa(indice) {
+    const input = document.getElementById("mesa-materia");
+    const lista = document.getElementById("lista-materias-mesa");
+    const m = opcionesMesaVisibles[indice];
+    if (!m) return;
+    input.value = m.etiqueta;          // "NOMBRE (CURSO)"
+    input.dataset.curso = m.curso;     // guardamos el curso por si hace falta
+    lista.style.display = 'none';
+    indiceMesaActivo = -1;
+}
+
+async function cargarTodasLasMateriasParaMesa() {
+    const input = document.getElementById("mesa-materia");
+    const lista = document.getElementById("lista-materias-mesa");
+    if (!input || !lista) return;
+
+    try {
+        const { data: materias, error } = await window.supabaseCliente
+            .from('materias')
+            .select('nombre_materia, curso')
+            .order('curso')
+            .order('nombre_materia');
+
+        if (error) throw error;
+
+        materiasParaMesa = (materias || []).map(m => ({
+            nombre: m.nombre_materia.toUpperCase(),
+            curso: m.curso,
+            etiqueta: `${m.nombre_materia.toUpperCase()} (${m.curso})`
+        }));
+
+        // Delegación de eventos: funciona aunque las opciones se vuelvan a renderizar
+        lista.addEventListener('mousedown', (e) => {
+            const op = e.target.closest('.opcion-mesa');
+            if (op) {
+                e.preventDefault(); // evita perder el foco del input antes de elegir
+                seleccionarOpcionMesa(parseInt(op.dataset.indice, 10));
+            }
+        });
+
+        input.addEventListener('focus', abrirDesplegableMesa);
+        input.addEventListener('click', abrirDesplegableMesa);
+
+        input.addEventListener('input', () => {
+            renderizarOpcionesMesa(input.value);
+        });
+
+        input.addEventListener('keydown', (e) => {
+            const abierto = lista.style.display === 'block';
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (!abierto) { abrirDesplegableMesa(); return; }
+                indiceMesaActivo = Math.min(indiceMesaActivo + 1, opcionesMesaVisibles.length - 1);
+                resaltarOpcionMesa();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                indiceMesaActivo = Math.max(indiceMesaActivo - 1, 0);
+                resaltarOpcionMesa();
+            } else if (e.key === 'Enter' && abierto && indiceMesaActivo >= 0) {
+                e.preventDefault();
+                seleccionarOpcionMesa(indiceMesaActivo);
+            } else if (e.key === 'Escape') {
+                lista.style.display = 'none';
+            }
+        });
+
+        // Cerrar al hacer clic fuera del combobox
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.combobox-mesa')) {
+                lista.style.display = 'none';
+            }
+        });
+
+    } catch (err) {
+        console.error("Error al cargar materias para mesa:", err.message);
+    }
+}
+
+function resaltarOpcionMesa() {
+    const lista = document.getElementById("lista-materias-mesa");
+    lista.querySelectorAll('.opcion-mesa').forEach((el, idx) => {
+        el.classList.toggle('activo', idx === indiceMesaActivo);
+        if (idx === indiceMesaActivo) el.scrollIntoView({ block: 'nearest' });
+    });
+}
+
 async function inicializarAutocompletarMaterias(cursoEstudiante) {
-    const selectIntMateria = document.getElementById("int-materia");
+    // El selector de mesa usa un <input> con <datalist> que se llena con TODAS
+    // las materias (ver cargarTodasLasMateriasParaMesa), no depende del curso.
     const selectRecMateria = document.getElementById("rec-materia");
-    const selectIntDestino = document.getElementById("int-materia-destino");
 
     try {
         // Traemos de Supabase solo las materias que pertenecen al curso del alumno seleccionado
@@ -913,21 +1147,13 @@ async function inicializarAutocompletarMaterias(cursoEstudiante) {
                 `<option value="${escapeHTML(m.nombre_materia).toUpperCase()}">${escapeHTML(m.nombre_materia).toUpperCase()} (${escapeHTML(m.curso)})</option>`
             ).join('');
             
-            // Inyectamos en cada selector correspondiente
-            if (selectIntMateria) {
-                selectIntMateria.innerHTML = `<option value="">-- Materia que intensifica --</option>` + opcionesHTML;
-            }
+            // Inyectamos en el selector de recursadas (filtrado por curso del alumno)
             if (selectRecMateria) {
                 selectRecMateria.innerHTML = `<option value="">-- Seleccionar Materia a Recursar --</option>` + opcionesHTML;
             }
-            if (selectIntDestino) {
-                selectIntDestino.innerHTML = `<option value="">-- Materia donde intensifica --</option>` + opcionesHTML;
-            }
         } else {
             const opcionVacia = `<option value="">-- No hay materias cargadas --</option>`;
-            if (selectIntMateria) selectIntMateria.innerHTML = opcionVacia;
             if (selectRecMateria) selectRecMateria.innerHTML = opcionVacia;
-            if (selectIntDestino) selectIntDestino.innerHTML = opcionVacia;
         }
 
     } catch (err) {
@@ -960,57 +1186,94 @@ window.guardarObservacionesAlumno = async function() {
     }
 };
 
-// --- FUNCIONES GLOBALES PARA INTENSIFICACIONES Y RECURSADAS (AL FINAL DE PANEL.JS) ---
+// --- FUNCIONES GLOBALES PARA MESAS EXAMINADORAS Y RECURSADAS (AL FINAL DE PANEL.JS) ---
 
-// --- REEMPLAZAR EN TU PANEL.JS ---
-window.procesarAltaIntensificacion = async function(event) {
+window.procesarAltaMesa = async function(event) {
     event.preventDefault();
     if (!alumnoSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
 
-    const matAdeudada = document.getElementById("int-materia").value;
-    const matDestino = document.getElementById("int-materia-destino").value;
-    const d1 = document.getElementById("int-dia").value;
-    const h1 = document.getElementById("int-horario").value;
-    const d2 = document.getElementById("int-dia-2").value;
-    const h2 = document.getElementById("int-horario-2").value;
+    const textoMateria = document.getElementById("mesa-materia").value.trim();
+    const periodo = document.getElementById("mesa-periodo").value;
 
-    if (!matAdeudada || !matDestino) {
-        alert("Por favor, selecciona ambas materias de los menús desplegables.");
+    if (!textoMateria || !periodo) {
+        alert("Por favor, seleccioná la materia y el periodo.");
         return;
     }
 
-    // Armamos la cadena de horarios reales
-    let detalleHorario = `${d1} de ${h1}`;
-    if (d2 && h2) {
-        detalleHorario += ` y ${d2} de ${h2}`;
+    // El combobox devuelve "NOMBRE (CURSO)". Lo separamos para guardar
+    // el nombre de la materia y el curso al que pertenecía (año anterior).
+    let materia = textoMateria;
+    let cursoMateria = null;
+    const inputMesa = document.getElementById("mesa-materia");
+    const coincidencia = textoMateria.match(/^(.*?)\s+\(([^()]+)\)\s*$/);
+    if (coincidencia) {
+        materia = coincidencia[1].trim();
+        cursoMateria = coincidencia[2].trim();
+    } else if (inputMesa && inputMesa.dataset.curso) {
+        cursoMateria = inputMesa.dataset.curso;
+    } else {
+        // Si escribió solo el nombre sin elegir del desplegable, buscamos
+        // la primera materia coincidente en la base para obtener su curso.
+        try {
+            const { data: mats } = await window.supabaseCliente
+                .from('materias')
+                .select('nombre_materia, curso')
+                .ilike('nombre_materia', textoMateria)
+                .limit(1);
+            if (mats && mats.length > 0) {
+                materia = mats[0].nombre_materia.toUpperCase();
+                cursoMateria = mats[0].curso;
+            }
+        } catch (e) { /* si falla, se guarda igual con lo que escribió */ }
     }
 
-    // Formateamos la aclaración de la materia de destino de manera limpia
-    const descripcionFinal = `Intensifica en: ${matDestino}`;
-
     try {
+        // Regla 1: máximo 5 materias en total (sumando los 3 periodos)
+        const { data: existentes, error: errCheck } = await window.supabaseCliente
+            .from('mesas_examinadoras')
+            .select('id, materia, estado')
+            .eq('estudiante_id', alumnoSeleccionadoId);
+
+        if (errCheck) throw errCheck;
+
+        if (existentes.length >= 5) {
+            alert("El alumno ya tiene 5 materias en Mesa Examinadora (límite máximo en total).");
+            return;
+        }
+
+        // Regla 2: una vez aprobada, esa materia no puede cargarse en otro periodo
+        const yaAprobada = existentes.find(
+            m => m.materia.toUpperCase() === materia.toUpperCase() && m.estado === 'aprobada'
+        );
+        if (yaAprobada) {
+            alert("Esa materia ya fue aprobada en Mesa Examinadora y no puede volver a rendirse en otro periodo.");
+            return;
+        }
+
         const { error } = await window.supabaseCliente
-            .from('intensificaciones')
-            .insert([
-                { 
-                    estudiante_id: alumnoSeleccionadoId, 
-                    materia: matAdeudada, 
-                    dia: descripcionFinal, 
-                    horario: detalleHorario 
-                }
-            ]);
+            .from('mesas_examinadoras')
+            .insert([{
+                estudiante_id: alumnoSeleccionadoId,
+                materia,
+                curso_materia: cursoMateria,
+                periodo,
+                estado: 'pendiente',
+                fecha_examen: null,
+                nota: null
+            }]);
 
         if (error) throw error;
 
-        toast("¡Materia a intensificar guardada con éxito!");
-        document.getElementById("form-intensificar").reset();
-        
-        // Refrescamos la lista de abajo para renderizar la nueva tarjeta con su botón eliminar
-        cargarIntensificacionesEdicion();
+        toast("Materia agregada a Mesa Examinadora correctamente.");
+        document.getElementById("form-mesa").reset();
+        const inputMesaReset = document.getElementById("mesa-materia");
+        if (inputMesaReset) delete inputMesaReset.dataset.curso;
+
+        window.cargarMesasEdicion();
 
     } catch (err) {
-        console.error("Error en alta intensificación:", err.message);
-        alert("Ocurrió un error al intentar guardar en Supabase.");
+        console.error("Error en alta de mesa:", err);
+        alert("Ocurrió un error al guardar la mesa en Supabase: " + (err && err.message ? err.message : String(err)));
     }
 };
 

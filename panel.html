@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel de Gestión Escolar</title>
     <link rel="icon" type="image/webp" href="img/LOGO2.webp">
-    <link rel="stylesheet" href="css/estilos.css?v=5">
+    <link rel="stylesheet" href="css/estilos.css?v=8">
     <link rel="stylesheet" href="css/panel.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -291,7 +291,7 @@
 
             <div class="pestanas-navegacion">
                 <button class="tab-btn activo" onclick="cambiarPestana('pestana-boletin')">📊 Boletín</button>
-                <button class="tab-btn" onclick="cambiarPestana('pestana-intensificar')">📐 Intensificar</button>
+                <button class="tab-btn" onclick="cambiarPestana('pestana-mesas')">📐 Mesa Examinadora</button>
                 <button class="tab-btn" onclick="cambiarPestana('pestana-recursar')">🔄 Recursar</button>
                 <button class="tab-btn" onclick="cambiarPestana('pestana-observaciones')">📝 Obs.</button>
             </div>
@@ -318,44 +318,38 @@
                 </div>
             </div>
 
-            <!-- 2. Pestaña Intensificaciones -->
-            <div id="pestana-intensificar" class="tab-contenido oculto">
-                <h3>Cargar Materia a Intensificar 2025 (Máx 5)</h3>
-                <!-- <form id="form-intensificar" class="formulario-panel"> -->
-                    <form id="form-intensificar" class="formulario-panel" onsubmit="procesarAltaIntensificacion(event)">
+            <!-- 2. Pestaña Mesa Examinadora (antes Intensificaciones) -->
+            <div id="pestana-mesas" class="tab-contenido oculto">
+                <h3>Mesa Examinadora (Máx 5 materias en total)</h3>
+                <p style="color:#475569; font-size:0.9rem; margin: 8px 0 14px;">
+                    Cargá la materia a rendir y el periodo (agosto, diciembre o marzo). La nota, la fecha de examen
+                    y el estado se completan después de rendir, editando la materia en el listado de abajo.
+                    Una vez aprobada, esa materia no puede volver a cargarse en otro periodo.
+                </p>
+                <form id="form-mesa" class="formulario-panel" onsubmit="procesarAltaMesa(event)">
 
                     <div class="campo-grupo">
-                        <label>Seleccionar Materia:</label>
-                        <select id="int-materia" required class="select-materias-autocompletar"></select>
-                    </div>
-                    
-                    <div class="contenedor-dias-bloque">
-                        <h4>Horario Bloque 1 (Obligatorio)</h4>
-                        <div class="campos-horario-flex">
-                            <select id="int-dia" required class="select-dia-global"></select>
-                            <select id="int-horario" required class="select-horario-global"></select>
+                        <label>Materia a rendir (desplegable con búsqueda):</label>
+                        <div class="combobox-mesa" style="position: relative;">
+                            <input type="text" id="mesa-materia" placeholder="Escribí para filtrar o clickeá para ver todas..." autocomplete="off" required style="width:100%; padding-right: 34px;">
+                            <span class="combobox-flecha" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b;">▾</span>
+                            <div id="lista-materias-mesa" class="combobox-opciones" style="display:none; position:absolute; z-index:50; top:100%; left:0; right:0; max-height:240px; overflow-y:auto; background:#fff; border:2px solid #e2e8f0; border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); margin-top:2px;"></div>
                         </div>
+                        <small style="color:#64748b;">Se muestran <b>todas</b> las materias (incluye años anteriores). Escribí para filtrar por nombre o curso.</small>
                     </div>
 
-                    <div class="contenedor-dias-bloque margin-top-sm">
-                        <h4>Horario Bloque 2 (Opcional - Materias de 4 horas)</h4>
-                        <div class="campos-horario-flex">
-                            <select id="int-dia-2" class="select-dia-global">
-                                <option value="">-- No requiere segundo día --</option>
-                            </select>
-                            <select id="int-horario-2" class="select-horario-global">
-                                <option value="">-- No requiere segundo horario --</option>
-                            </select>
-                        </div>
+                    <div class="campo-grupo">
+                        <label>Periodo en que rinde:</label>
+                        <select id="mesa-periodo" required>
+                            <option value="agosto">Agosto</option>
+                            <option value="diciembre">Diciembre</option>
+                            <option value="marzo">Marzo</option>
+                        </select>
                     </div>
-                    <div class="campo-grupo" style="margin-top: 15px;">
-                        <label for="int-materia-destino">Materia donde intensifica:</label>
-                        <select id="int-materia-destino" class="select-boletin" required>
-                            <option value="">Cargando materias...</option>
-        </select>                    </div>
-                    <button type="submit" class="btn-principal margin-top-sm">Agregar Intensificación</button>
+
+                    <button type="submit" class="btn-principal margin-top-sm">Agregar a Mesa Examinadora</button>
                 </form>
-                <div id="lista-int-cargar" class="lista-items-panel"></div>
+                <div id="lista-mesas-cargar" class="lista-items-panel"></div>
             </div>
 
             <!-- 3. Pestaña Recursadas -->
@@ -418,10 +412,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.js"></script>
-    <script src="js/conexion.js?v=4"></script>
-    <script src="js/toast.js?v=4"></script>
-    <script src="js/panel.js?v=4"></script>
-    <script src="js/reporte-notas.js?v=4"></script>
-    <script src="js/boletin-pdf.js?v=5"></script>
+    <script src="js/conexion.js?v=8"></script>
+    <script src="js/toast.js?v=8"></script>
+    <script src="js/panel.js?v=8"></script>
+    <script src="js/reporte-notas.js?v=8"></script>
+    <script src="js/boletin-pdf.js?v=8"></script>
 </body>
 </html>

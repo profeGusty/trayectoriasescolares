@@ -1,6 +1,11 @@
 # 🎓 Sistema de Trayectorias Escolares — EEST N°5
 
-Aplicación web estática (HTML + CSS + JavaScript puro) para que los estudiantes consulten su trayectoria escolar (boletín, materias a intensificar, recursadas y observaciones) ingresando su DNI, y para que el personal escolar (preceptoras/admin) gestione los datos desde un panel privado.
+Aplicación web estática (HTML + CSS + JavaScript puro) para que los estudiantes consulten su trayectoria escolar (boletín, mesa examinadora, recursadas y observaciones) ingresando su DNI, y para que el personal escolar (preceptoras/admin) gestione los datos desde un panel privado.
+
+> **Ciclo 2027:** la antigua "Intensificación" fue reemplazada por **Mesa Examinadora**
+> (periodos: agosto, diciembre y marzo). Cada mesa se registra como *pendiente* y luego
+> se edita con estado *aprobada*, nota y fecha de examen. Las notas aprobadas se
+> reflejan en el boletín del alumno. Máximo 5 materias en total por estudiante.
 
 Usa **Supabase** como base de datos (Postgres) y proveedor de autenticación. No requiere servidor propio: se puede publicar en cualquier hosting estático (Netlify, Vercel, GitHub Pages, etc.).
 
@@ -32,7 +37,10 @@ APPTRAYECTORIA/
     ├── esquema.sql         # Esquema completo de tablas (crear desde cero)
     ├── seguridad.sql       # RLS + función RPC de consulta segura  ⚠️ EJECUTAR
     ├── verificacion.sql    # Consultas de prueba para validar la instalación
-    └── optimizaciones.sql  # Índices opcionales para bases grandes
+    ├── optimizaciones.sql  # Índices opcionales para bases grandes
+    ├── migracion_mesas_examinadoras.sql  ← EJECUTAR si vienes del esquema viejo
+    ├── reparar_mesas.sql                  ← reparación si la migración se cortó
+    └── agregar_curso_materia_mesas.sql    ← EJECUTAR para el autocompletar con curso
 ```
 
 ---
@@ -48,6 +56,7 @@ APPTRAYECTORIA/
 2. Pegá todo el contenido de `supabase/esquema.sql` y hacé clic en **Run**.
    - Esto crea las 6 tablas, sus claves primarias/foráneas y datos de ejemplo de cursos (si aplica).
    - Si ya tenés las tablas creadas, **saltate este paso** (el script usa `CREATE TABLE IF NOT EXISTS`, así que es seguro ejecutarlo igual).
+   - **Si vienes del esquema anterior (con `intensificaciones`):** ejecutá en su lugar `supabase/migracion_mesas_examinadoras.sql`. ⚠️ Borra los datos viejos de intensificaciones, renombra la tabla a `mesas_examinadoras`, agrega las columnas nuevas y actualiza la RPC `consultar_trayectoria`. Después ejecutá `seguridad.sql` (ya actualizado para el nuevo esquema).
 
 ### 3. Activar la seguridad (⚠️ OBLIGATORIO)
 1. Nuevamente en **SQL Editor → New query**.
@@ -96,7 +105,7 @@ Subí toda la carpeta a cualquier hosting estático.ej.:
 | `estudiantes` | `id`, `apellido`, `nombre`, `dni` (único), `curso_actual`, `observaciones` | Ficha de cada estudiante |
 | `materias` | `id`, `nombre_materia`, `siglas`, `curso` | Materias por curso/año |
 | `boletines` | `id`, `estudiante_id` (FK), `materia_id` (FK), `primer_informe`, `primer_cuatrimestre`, `segundo_informe`, `segundo_cuatrimestre`, `nota_anual`, `nota_final` | Calificaciones. Clave única `(estudiante_id, materia_id)` |
-| `intensificaciones` | `id`, `estudiante_id` (FK), `materia`, `dia`, `horario` | Materias que intensifica el alumno |
+| `mesas_examinadoras` | `id`, `estudiante_id` (FK), `materia`, `periodo` (agosto/diciembre/marzo), `estado` (pendiente/aprobada), `fecha_examen`, `nota` | Materias en condición de mesa examinadora (máx. 5 por alumno) |
 | `recursadas` | `id`, `estudiante_id` (FK), `materia`, `curso_recursada`, `dia`, `horario` | Materias que recursa en otro curso |
 
 **Tipos de notas:**
@@ -126,7 +135,9 @@ Subí toda la carpeta a cualquier hosting estático.ej.:
 - Carga de boletín por alumno (informes cualitativos + notas numéricas).
 - **Carga masiva de notas** por curso + materia + periodo (con `upsert`).
 - **Ver/Modificar estudiantes por curso** (cambio de curso masivo; regenera el boletín automáticamente).
-- Alta de intensificaciones y recursadas (máx. 5, con horarios de uno o dos bloques).
+- **Mesa Examinadora** (reemplaza a intensificaciones): alta de materia + periodo (máx. 5 en total), y edición posterior con estado (pendiente/aprobada), nota y fecha de examen. Una vez aprobada, esa materia no puede rendirse en otro periodo.
+  - El campo materia es un **combobox con desplegable y búsqueda**: al hacer clic se abre con **todas** las materias existentes y mientras escribís filtra por nombre o curso (sin diferenciar tildes). Se navega con ↑/↓, Enter y Esc. La materia a rendir es de un ciclo anterior al curso actual del alumno, por eso se listan todas. Se guarda también el `curso_materia` de origen, que se muestra en la trayectoria del alumno y en el PDF.
+- Alta de recursadas (máx. 5, con horarios de uno o dos bloques).
 - Observaciones por alumno.
 - **Reporte PDF** de planilla de calificaciones por materia (jsPDF + AutoTable, formato institucional, 35 filas).
 - **Exportar boletín individual por alumno** (`boletin-pdf.js`): desde la ficha del estudiante se descarga un PDF con logo, datos, tabla de notas, observaciones, fecha y firma. Incluye además un acceso directo "Ver trayectoria del alumno".

@@ -82,15 +82,23 @@ BEGIN
 END $$;
 
 -- ----------------------------------------------------------------------------
--- 5) INTENSIFICACIONES
+-- 5) MESAS EXAMINADORAS (reemplaza a intensificaciones desde el ciclo 2027)
 -- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.intensificaciones (
+CREATE TABLE IF NOT EXISTS public.mesas_examinadoras (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     estudiante_id  uuid NOT NULL REFERENCES public.estudiantes(id) ON DELETE CASCADE,
     materia        text NOT NULL,
-    dia            text NOT NULL,
-    horario        text NOT NULL,
-    created_at     timestamptz NOT NULL DEFAULT now()
+    curso_materia  text,
+    periodo        text NOT NULL DEFAULT 'agosto' CHECK (periodo IN ('agosto', 'diciembre', 'marzo')),
+    estado         text NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobada')),
+    fecha_examen   date,
+    nota           integer CHECK (nota IS NULL OR nota BETWEEN 1 AND 10),
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT mesas_aprobada_completa_check CHECK (
+        (estado = 'pendiente' AND fecha_examen IS NULL AND nota IS NULL)
+        OR
+        (estado = 'aprobada' AND fecha_examen IS NOT NULL AND nota IS NOT NULL)
+    )
 );
 
 -- ----------------------------------------------------------------------------
@@ -111,7 +119,7 @@ CREATE TABLE IF NOT EXISTS public.recursadas (
 -- ----------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_boletines_estudiante ON public.boletines(estudiante_id);
 CREATE INDEX IF NOT EXISTS idx_boletines_materia    ON public.boletines(materia_id);
-CREATE INDEX IF NOT EXISTS idx_intensificaciones_est ON public.intensificaciones(estudiante_id);
+CREATE INDEX IF NOT EXISTS idx_mesas_est ON public.mesas_examinadoras(estudiante_id);
 CREATE INDEX IF NOT EXISTS idx_recursadas_est       ON public.recursadas(estudiante_id);
 CREATE INDEX IF NOT EXISTS idx_estudiantes_curso    ON public.estudiantes(curso_actual);
 CREATE INDEX IF NOT EXISTS idx_materias_curso       ON public.materias(curso);

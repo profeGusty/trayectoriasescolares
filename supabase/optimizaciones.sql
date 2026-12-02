@@ -28,9 +28,9 @@ CREATE INDEX IF NOT EXISTS idx_recursadas_materia_trgm
 CREATE INDEX IF NOT EXISTS idx_boletines_materia_estudiante
     ON public.boletines (materia_id, estudiante_id);
 
--- 4) Intensificaciones / recursadas ordenadas por id dentro de cada alumno.
-CREATE INDEX IF NOT EXISTS idx_intensificaciones_est_id
-    ON public.intensificaciones (estudiante_id, id);
+-- 4) Mesas examinadoras / recursadas ordenadas por id dentro de cada alumno.
+CREATE INDEX IF NOT EXISTS idx_mesas_est_id
+    ON public.mesas_examinadoras (estudiante_id, id);
 CREATE INDEX IF NOT EXISTS idx_recursadas_est_id
     ON public.recursadas (estudiante_id, id);
 
@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_recursadas_est_id
 ANALYZE public.estudiantes;
 ANALYZE public.materias;
 ANALYZE public.boletines;
-ANALYZE public.intensificaciones;
+ANALYZE public.mesas_examinadoras;
 ANALYZE public.recursadas;
 
 -- ============================================================================

@@ -20,7 +20,7 @@
 ALTER TABLE public.estudiantes      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.materias         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.boletines        ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.intensificaciones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mesas_examinadoras ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recursadas       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.perfiles_personal ENABLE ROW LEVEL SECURITY;
 
@@ -49,7 +49,7 @@ CREATE POLICY "perfil_propio" ON public.perfiles_personal
     FOR SELECT TO authenticated
     USING (id = auth.uid());
 
--- estudios / materias / boletines / intensificaciones / recursadas:
+-- estudios / materias / boletines / mesas_examinadoras / recursadas:
 -- acceso total solo para personal autorizado.
 DROP POLICY IF EXISTS "personal_estudiantes" ON public.estudiantes;
 CREATE POLICY "personal_estudiantes" ON public.estudiantes
@@ -69,8 +69,8 @@ CREATE POLICY "personal_boletines" ON public.boletines
     USING (public.es_personal_autorizado())
     WITH CHECK (public.es_personal_autorizado());
 
-DROP POLICY IF EXISTS "personal_intensificaciones" ON public.intensificaciones;
-CREATE POLICY "personal_intensificaciones" ON public.intensificaciones
+DROP POLICY IF EXISTS "personal_mesas_examinadoras" ON public.mesas_examinadoras;
+CREATE POLICY "personal_mesas_examinadoras" ON public.mesas_examinadoras
     FOR ALL TO authenticated
     USING (public.es_personal_autorizado())
     WITH CHECK (public.es_personal_autorizado());
@@ -83,7 +83,7 @@ CREATE POLICY "personal_recursadas" ON public.recursadas
 
 -- ----------------------------------------------------------------------------
 -- 3) RPC PÚBLICA PARA LA CONSULTA DEL ALUMNO
---    Devuelve un JSON con: datos del alumno, intensificaciones, recursadas y
+--    Devuelve un JSON con: datos del alumno, mesas examinadoras, recursadas y
 --    boletín (con el nombre de materia). Se invoca con:
 --        supabaseCliente.rpc('consultar_trayectoria', { p_dni: '45678912' })
 --    Como es SECURITY DEFINER, se ejecuta con los permisos del dueño de la
@@ -102,7 +102,7 @@ AS $$
 DECLARE
     v_alumno_id       public.estudiantes.id%TYPE;  -- mismo tipo que la columna (uuid o integer)
     v_alumno          json;
-    v_intensificaciones json;
+    v_mesas           json;
     v_recursadas       json;
     v_boletin          json;
 BEGIN
@@ -131,15 +131,18 @@ BEGIN
         RETURN json_build_object('encontrado', false);
     END IF;
 
-    -- 2) Intensificaciones de ese alumno
+    -- 2) Mesas examinadoras de ese alumno
     SELECT COALESCE(json_agg(json_build_object(
-        'materia', i.materia,
-        'dia',     i.dia,
-        'horario', i.horario
-    ) ORDER BY i.id), '[]'::json)
-    INTO v_intensificaciones
-    FROM public.intensificaciones i
-    WHERE i.estudiante_id = v_alumno_id;
+        'materia',      me.materia,
+        'curso_materia', me.curso_materia,
+        'periodo',      me.periodo,
+        'estado',       me.estado,
+        'fecha_examen', me.fecha_examen,
+        'nota',         me.nota
+    ) ORDER BY me.id), '[]'::json)
+    INTO v_mesas
+    FROM public.mesas_examinadoras me
+    WHERE me.estudiante_id = v_alumno_id;
 
     -- 3) Recursadas de ese alumno
     SELECT COALESCE(json_agg(json_build_object(
@@ -170,7 +173,7 @@ BEGIN
     RETURN json_build_object(
         'encontrado',        true,
         'alumno',            v_alumno,
-        'intensificaciones', v_intensificaciones,
+        'mesas',             v_mesas,
         'recursadas',        v_recursadas,
         'boletin',           v_boletin
     );
@@ -184,7 +187,7 @@ GRANT EXECUTE ON FUNCTION public.consultar_trayectoria(text) TO anon, authentica
 -- Permisos mínimos de lectura para la función (SECURITY DEFINER ya usa al dueño,
 -- pero esto documenta la intención y evita sorpresas si se cambia a INVOKER).
 GRANT SELECT ON public.estudiantes, public.materias, public.boletines,
-               public.intensificaciones, public.recursadas
+               public.mesas_examinadoras, public.recursadas
     TO postgres;
 
 -- ----------------------------------------------------------------------------
