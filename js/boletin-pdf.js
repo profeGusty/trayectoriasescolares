@@ -22,24 +22,35 @@ function obtenerLogoBoletin() {
     }
 }
 
-window.abrirVistaAlumno = function () {
+window.abrirTrayectoriaEstudiante = function () {
     const dni = document.getElementById("dni-alumno-sel").textContent.trim();
     if (!dni || dni === "--") {
         alert("Primero seleccioná un estudiante.");
         return;
     }
-    window.open(`alumno.html?dni=${encodeURIComponent(dni)}`, "_blank");
+    // Guardamos el estudiante seleccionado para que, al volver desde la
+    // trayectoria, el panel lo recupere sin cerrar la sesión del administrador.
+    try {
+        sessionStorage.setItem("panel_estudiante_seleccionado", JSON.stringify({
+            id: estudianteSeleccionadoId,
+            nombre: document.getElementById("nombre-alumno-sel").textContent.trim(),
+            dni,
+            curso: document.getElementById("curso-alumno-sel").textContent.trim(),
+            obs: document.getElementById("textarea-obs").value
+        }));
+    } catch (e) { /* sessionStorage no disponible: se abre igual */ }
+    window.open(`alumno.html?dni=${encodeURIComponent(dni)}&origen=panel`, "_blank");
 };
 
-window.exportarBoletinAlumno = async function () {
-    // alumnoSeleccionadoId es un `let` global declarado en panel.js.
+window.exportarBoletinEstudiante = async function () {
+    // estudianteSeleccionadoId es un `let` global declarado en panel.js.
     // `typeof` es seguro incluso si la variable aún no se inicializó.
-    if (typeof alumnoSeleccionadoId === 'undefined' || !alumnoSeleccionadoId) {
+    if (typeof estudianteSeleccionadoId === 'undefined' || !estudianteSeleccionadoId) {
         alert("Primero seleccioná un estudiante.");
         return;
     }
 
-    const idAlumno = alumnoSeleccionadoId;
+    const idEstudiante = estudianteSeleccionadoId;
     const btn = document.getElementById("btn-exportar-boletin");
     const textoOriginal = btn ? btn.innerHTML : null;
     if (btn) {
@@ -52,7 +63,7 @@ window.exportarBoletinAlumno = async function () {
         const { data: alumno, error: errAlumno } = await window.supabaseCliente
             .from('estudiantes')
             .select('apellido, nombre, dni, curso_actual, observaciones')
-            .eq('id', idAlumno)
+            .eq('id', idEstudiante)
             .single();
 
         if (errAlumno) throw errAlumno;
@@ -60,8 +71,8 @@ window.exportarBoletinAlumno = async function () {
         // 2) Materias del curso, boletín con notas y mesas examinadoras aprobadas
         const [resMaterias, resBoletin, resMesas] = await Promise.all([
             window.supabaseCliente.from('materias').select('*').eq('curso', alumno.curso_actual).order('nombre_materia'),
-            window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', idAlumno),
-            window.supabaseCliente.from('mesas_examinadoras').select('*').eq('estudiante_id', idAlumno).eq('estado', 'aprobada')
+            window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', idEstudiante),
+            window.supabaseCliente.from('mesas_examinadoras').select('*').eq('estudiante_id', idEstudiante).eq('estado', 'aprobada')
         ]);
 
         const materias = resMaterias.data || [];

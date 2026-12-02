@@ -13,6 +13,12 @@
     position: relative;
 }
 
+.datos-encabezado {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
 .encabezado-alumno h1 {
     font-size: 1.8rem;
     margin-top: 10px;
@@ -170,10 +176,19 @@ tr:nth-child(even) {
    esta misma página (mismo formato, logo y apartados), sin depender de
    librerías externas para renderizarla de nuevo.
    ========================================================================== */
+/* ==========================================================================
+   IMPRESIÓN / GUARDAR COMO PDF
+   Objetivo: que TODA la trayectoria (mesas, recursadas, observaciones y
+   boletín) entre en UNA sola hoja A4, con un encabezado compacto.
+   ========================================================================== */
+@page {
+    size: A4 portrait;
+    margin: 8mm;
+}
+
 @media print {
     /* estilos.css centra <body> con flexbox + min-height:100vh, pensado para
-       pantalla. En impresión eso puede generar espacios en blanco raros entre
-       páginas, así que volvemos al flujo normal de documento. */
+       pantalla. En impresión volvemos al flujo normal de documento. */
     body {
         display: block;
         min-height: 0;
@@ -183,69 +198,188 @@ tr:nth-child(even) {
 
     .contenedor-trayectoria {
         max-width: 100%;
+        width: 100%;
         margin: 0;
     }
 
     /* Elementos que solo tienen sentido en pantalla (navegación), no en el PDF */
     .btn-volver,
-    .acciones-pie-pantalla {
+    .acciones-pie-pantalla,
+    .btn-descargar-pdf {
         display: none !important;
     }
 
-    /* Muchos navegadores no imprimen colores de fondo por defecto; forzamos que
-       sí se impriman para conservar el mismo look (fondo azul del encabezado,
-       colores de TEA/TEP/TED, etc.) */
+    /* Forzamos imprimir colores de fondo (encabezado, TEA/TEP/TED, etc.) */
     * {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
 
+    /* --- Encabezado compacto en UNA SOLA LÍNEA ---
+       [ Nombre · Curso · DNI ] .............................. [ Logo ] */
     .encabezado-alumno {
+        padding: 4px 8px;
+        margin-bottom: 5px;
         border-radius: 0;
-        margin-bottom: 15px;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        text-align: left;
     }
 
-    /* Evita que una tarjeta (intensificaciones, boletín, etc.) quede cortada
-       a la mitad entre el final de una hoja y el comienzo de la siguiente */
+    .datos-encabezado {
+        display: flex;
+        flex-direction: row;
+        align-items: baseline;
+        flex-wrap: nowrap;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .encabezado-alumno h1 {
+        font-size: 0.95rem;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .encabezado-alumno p {
+        font-size: 0.72rem;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .logo-encabezado-alumno {
+        width: 52px;
+        height: 52px;
+        margin: 0 0 0 auto;
+        flex-shrink: 0;
+        border-radius: 4px;
+    }
+
+    /* El encabezado sigue en una línea: el logo más grande empuja un poco
+       el texto, pero 'nowrap' evita que se parta en dos renglones. */
+    .encabezado-alumno h1 {
+        font-size: 0.95rem;
+    }
+
+    /* --- Tarjetas compactas --- */
+    .bloques-trayectoria {
+        gap: 4px;
+    }
+
     .tarjeta-bloque {
-        break-inside: avoid;
-        page-break-inside: avoid;
+        padding: 4px 6px;
+        margin: 0;
         box-shadow: none;
         border: 1px solid #e2e8f0;
-    }
-
-    table {
+        border-radius: 4px;
+        /* No forzamos corte por tarjeta: queremos que el contenido fluya
+           en una sola hoja. Solo evitamos cortar una fila de tabla a mitad. */
         break-inside: auto;
+        page-break-inside: auto;
     }
 
-    tr {
-        break-inside: avoid;
+    .tarjeta-bloque h2 {
+        font-size: 0.85rem;
+        padding-bottom: 2px;
+        margin-bottom: 3px;
     }
 
-    .pie-reporte {
-        display: block;
-        margin-top: 20px;
-        text-align: center;
+    .elemento-lista {
+        padding: 2px 6px;
+        margin-bottom: 2px;
+        font-size: 0.72rem;
+        line-height: 1.15;
+    }
+
+    .texto-bloque {
         font-size: 0.75rem;
-        color: #64748b;
-        border-top: 1px solid #e2e8f0;
-        padding-top: 10px;
+        line-height: 1.2;
     }
 
-    /* .tabla-responsiva usa overflow-x:auto para poder scrollear en celular,
-       pero en una hoja impresa no existe el scroll -- lo que se sale del ancho
-       quedaría directamente recortado. En impresión dejamos que se vea completa,
-       achicando la letra si hace falta en vez de cortar columnas del boletín. */
+    /* --- Boletín compacto --- */
     .tabla-responsiva {
         overflow-x: visible;
     }
 
     .tarjeta-boletin table {
-        font-size: 0.78rem;
+        font-size: 0.62rem;
+        width: 100%;
+        table-layout: fixed; /* columnas con ancho predecible */
     }
 
     .tarjeta-boletin th,
     .tarjeta-boletin td {
-        padding: 6px 4px;
+        padding: 2px 3px;
+        line-height: 1.1;
+        overflow-wrap: break-word;
+        word-break: break-word;
+    }
+
+    /* Anchos de las 7 columnas: la materia anchа y el resto equilibradas.
+       La columna de Nota Final (última) recibe espacio de sobra. */
+    .tarjeta-boletin th:nth-child(1),
+    .tarjeta-boletin td:nth-child(1) { width: 28%; }
+    .tarjeta-boletin th:nth-child(2),
+    .tarjeta-boletin td:nth-child(2) { width: 11%; }
+    .tarjeta-boletin th:nth-child(3),
+    .tarjeta-boletin td:nth-child(3) { width: 10%; }
+    .tarjeta-boletin th:nth-child(4),
+    .tarjeta-boletin td:nth-child(4) { width: 11%; }
+    .tarjeta-boletin th:nth-child(5),
+    .tarjeta-boletin td:nth-child(5) { width: 10%; }
+    .tarjeta-boletin th:nth-child(6),
+    .tarjeta-boletin td:nth-child(6) { width: 13%; }
+    .tarjeta-boletin th:nth-child(7),
+    .tarjeta-boletin td:nth-child(7) { width: 17%; }
+
+    /* La "píldora" azul de Nota Final se aplasta en una columna angosta.
+       En impresión la convertimos en texto en negrita, sin padding ni borde,
+       y la agrandamos al DOBLE que el resto de la tabla (0.62rem * 2). */
+    .nota-final-destacada {
+        display: inline !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background-color: transparent !important;
+        color: #1e3a8a !important;
+        font-weight: bold !important;
+        font-size: 1.24rem !important;
+        line-height: 1 !important;
+        letter-spacing: 0.5px;
+    }
+
+    /* La celda que contiene la nota final también se alinea al centro y se
+       le da un poco más de alto para que el número grande no quede cortado. */
+    .tarjeta-boletin td:last-child {
+        text-align: center !important;
+        vertical-align: middle !important;
+    }
+
+    table {
+        break-inside: auto;
+        page-break-inside: auto;
+    }
+
+    tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    thead {
+        display: table-header-group;
+    }
+
+    /* --- Pie --- */
+    .pie-reporte {
+        display: block;
+        margin-top: 5px;
+        text-align: center;
+        font-size: 0.6rem;
+        color: #64748b;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 3px;
     }
 }

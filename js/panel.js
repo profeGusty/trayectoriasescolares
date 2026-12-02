@@ -1,4 +1,4 @@
-let alumnoSeleccionadoId = null;
+let estudianteSeleccionadoId = null;
 
 // Clave de localStorage compartida por el control de inactividad y por la
 // protección de historial de navegación (ver más abajo). Se declara acá arriba
@@ -194,8 +194,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("btn-cerrar-sesion").addEventListener("click", async () => {
         await window.supabaseCliente.auth.signOut();
         localStorage.removeItem(CLAVE_ULTIMA_ACTIVIDAD);
+        sessionStorage.removeItem("panel_estudiante_seleccionado");
         window.location.href = "index.html";
     });
+
+    // 6. RESTAURAR ESTUDIANTE SI VOLVEMOS DESDE SU TRAYECTORIA
+    //    (el administrador abrió "Ver trayectoria" y apretó "Volver")
+    try {
+        const guardado = sessionStorage.getItem("panel_estudiante_seleccionado");
+        if (guardado) {
+            const est = JSON.parse(guardado);
+            sessionStorage.removeItem("panel_estudiante_seleccionado");
+            if (est && est.id) {
+                await seleccionarEstudiante(est.id, est.nombre, est.dni, est.curso, est.obs || "");
+            }
+        }
+    } catch (e) {
+        console.warn("No se pudo restaurar el estudiante seleccionado:", e);
+    }
 });
 
 async function inicializarCursosCalificaciones() {
@@ -352,7 +368,7 @@ function configurarComponentesInterfaz() {
             toast("Materia dada de alta correctamente en el sistema.");
             document.getElementById("form-nueva-materia").reset();
             modalMateria.classList.add("oculto"); // Cierra pop-up
-            if(alumnoSeleccionadoId) cargarBoletinEdicion(); // Recargar grilla si había alguien abierto
+            if(estudianteSeleccionadoId) cargarBoletinEdicion(); // Recargar grilla si había alguien abierto
         }
     });
 
@@ -551,7 +567,7 @@ window.eliminarEstudianteDeRaiz = async function(idAlumno, apellido) {
 // búsqueda como al empezar a seleccionar un alumno distinto, para no dejar a la vista
 // datos de un alumno que ya no es el que se está gestionando.
 function ocultarPanelEdicionAlumno() {
-    alumnoSeleccionadoId = null;
+    estudianteSeleccionadoId = null;
     document.getElementById("seccion-edicion-alumno").classList.add("oculto");
     document.getElementById("nombre-alumno-sel").textContent = "--";
     document.getElementById("dni-alumno-sel").textContent = "--";
@@ -577,11 +593,11 @@ async function seleccionarEstudiante(id, nombre, dni, curso, obs) {
     // Si ya había otro alumno cargado, limpiamos su panel antes de mostrar
     // los datos del nuevo para que no se mezclen ni queden restos visibles
     // mientras se cargan boletín/mesas/recursadas del alumno nuevo.
-    if (alumnoSeleccionadoId && alumnoSeleccionadoId !== id) {
+    if (estudianteSeleccionadoId && estudianteSeleccionadoId !== id) {
         ocultarPanelEdicionAlumno();
     }
 
-    alumnoSeleccionadoId = id;
+    estudianteSeleccionadoId = id;
     document.getElementById("seccion-edicion-alumno").classList.remove("oculto");
     document.getElementById("nombre-alumno-sel").textContent = nombre;
     document.getElementById("dni-alumno-sel").textContent = dni;
@@ -652,7 +668,7 @@ async function cargarBoletinEdicion() {
 
     const cursoActual = document.getElementById("curso-alumno-sel").textContent;
     const { data: materias } = await window.supabaseCliente.from('materias').select('*').eq('curso', cursoActual).order('nombre_materia');
-    const { data: notas } = await window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', alumnoSeleccionadoId);
+    const { data: notas } = await window.supabaseCliente.from('boletines').select('*').eq('estudiante_id', estudianteSeleccionadoId);
 
     if (!materias || materias.length === 0) {
         tabla.innerHTML = `<tr><td colspan="8" class="text-center">No hay materias registradas para el curso ${escapeHTML(cursoActual)}.</td></tr>`;
@@ -727,7 +743,7 @@ window.cargarMesasEdicion = async function() {
         const { data, error } = await window.supabaseCliente
             .from('mesas_examinadoras')
             .select('*')
-            .eq('estudiante_id', alumnoSeleccionadoId)
+            .eq('estudiante_id', estudianteSeleccionadoId)
             .order('id');
 
         if (error) throw error;
@@ -746,43 +762,40 @@ window.cargarMesasEdicion = async function() {
             ).join('');
 
             return `
-            <div class="elemento-lista" style="background: #f8fafc; padding: 12px; margin-bottom: 10px; border-left: 4px solid ${aprobada ? 'var(--color-exito)' : 'var(--color-secundario)'}; border-radius: 4px;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
-                    <div>
-                        <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${escapeHTML(m.materia).toUpperCase()}</b>${m.curso_materia ? ` <small style="color:#64748b;">(${escapeHTML(m.curso_materia)})</small>` : ''}</span><br>
-                        <small style="color: #475569;">Periodo: <b>${escapeHTML(nombresPeriodo[m.periodo] || m.periodo)}</b></small><br>
-                        <small style="color: ${aprobada ? 'var(--color-exito)' : '#64748b'}; font-weight: 600;">
-                            ${aprobada
-                                ? `✅ Aprobada — Nota: ${escapeHTML(m.nota)} — Fecha: ${escapeHTML(m.fecha_examen)}`
-                                : '⏳ Pendiente de acreditación'}
-                        </small>
-                    </div>
-                    <button class="btn-secundario btn-tabla" style="color: var(--color-error); border: 1px solid #fca5a5; background: #fff5f5; width: auto; padding: 6px 12px; font-weight: bold;" onclick="window.eliminarFilaTrayectoria('mesas_examinadoras', ${m.id}, 'mesa')">Eliminar 🗑</button>
+            <div class="tarjeta-mesa" style="background: #f8fafc; padding: 12px; margin-bottom: 12px; border-left: 4px solid ${aprobada ? 'var(--color-exito)' : 'var(--color-secundario)'}; border-radius: 4px;">
+                <div style="margin-bottom: 8px;">
+                    <span style="font-size: 1rem; color: var(--color-primario);">📐 <b>${escapeHTML(m.materia).toUpperCase()}</b>${m.curso_materia ? ` <small style="color:#64748b;">(${escapeHTML(m.curso_materia)})</small>` : ''}</span><br>
+                    <small style="color: #475569;">Periodo: <b>${escapeHTML(nombresPeriodo[m.periodo] || m.periodo)}</b></small>
                 </div>
 
-                <div class="edicion-mesa" style="margin-top: 10px; border-top: 1px solid #e2e8f0; padding-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;">
-                    <div class="campo-grupo" style="margin: 0; flex: 1; min-width: 120px;">
+                <div class="campos-mesa">
+                    <div class="campo-grupo">
                         <label style="font-size:0.8rem;">Periodo</label>
-                        <select id="mesa-per-${m.id}" ${aprobada ? 'disabled' : ''}>
+                        <select id="mesa-per-${m.id}" disabled>
                             ${opcionesPeriodo}
                         </select>
                     </div>
-                    <div class="campo-grupo" style="margin: 0; flex: 1; min-width: 120px;">
+                    <div class="campo-grupo">
                         <label style="font-size:0.8rem;">Estado</label>
-                        <select id="mesa-est-${m.id}" onchange="toggleCamposAprobacion(${m.id})">
+                        <select id="mesa-est-${m.id}" disabled onchange="toggleCamposAprobacion(${m.id})">
                             <option value="pendiente" ${!aprobada ? 'selected' : ''}>Pendiente</option>
                             <option value="aprobada" ${aprobada ? 'selected' : ''}>Aprobada</option>
                         </select>
                     </div>
-                    <div class="campo-grupo" id="mesa-fechagrupo-${m.id}" style="margin: 0; flex: 1; min-width: 120px; ${aprobada ? '' : 'display:none;'}">
+                    <div class="campo-grupo" id="mesa-fechagrupo-${m.id}" style="${aprobada ? '' : 'display:none;'}">
                         <label style="font-size:0.8rem;">Fecha de examen</label>
-                        <input type="date" id="mesa-fecha-${m.id}" value="${escapeHTML(m.fecha_examen || '')}">
+                        <input type="date" id="mesa-fecha-${m.id}" value="${escapeHTML(m.fecha_examen || '')}" disabled>
                     </div>
-                    <div class="campo-grupo" id="mesa-notagrupo-${m.id}" style="margin: 0; flex: 1; min-width: 80px; ${aprobada ? '' : 'display:none;'}">
+                    <div class="campo-grupo" id="mesa-notagrupo-${m.id}" style="${aprobada ? '' : 'display:none;'}">
                         <label style="font-size:0.8rem;">Nota (1-10)</label>
-                        <input type="number" id="mesa-nota-${m.id}" min="1" max="10" step="1" value="${escapeHTML(m.nota ?? '')}">
+                        <input type="number" id="mesa-nota-${m.id}" min="1" max="10" step="1" value="${escapeHTML(m.nota ?? '')}" disabled>
                     </div>
-                    <button class="btn-principal btn-tabla btn-azul" style="width:auto; padding: 6px 12px;" onclick="guardarMesaEdicion(${m.id})">💾 Guardar</button>
+                </div>
+
+                <div class="acciones-mesa">
+                    <button class="btn-secundario btn-tabla btn-mesa-eliminar" onclick="window.eliminarFilaTrayectoria('mesas_examinadoras', ${m.id}, 'mesa')">🗑️ Eliminar</button>
+                    <button class="btn-secundario btn-tabla btn-mesa-editar" onclick="habilitarEdicionMesa(${m.id})">✏️ Editar</button>
+                    <button class="btn-principal btn-tabla btn-azul btn-mesa-guardar" onclick="guardarMesaEdicion(${m.id})" disabled>💾 Guardar</button>
                 </div>
             </div>
         `}).join('');
@@ -791,6 +804,20 @@ window.cargarMesasEdicion = async function() {
         console.error("Error al cargar mesas:", err.message);
         div.innerHTML = `<p style="color:var(--color-error); font-size:0.9rem;">No se pudieron cargar las mesas examinadoras.</p>`;
     }
+};
+
+// Habilita los campos de una mesa para editar. El periodo queda bloqueado
+// siempre si la mesa ya está aprobada (regla de negocio: no cambia de periodo).
+window.habilitarEdicionMesa = function(id) {
+    const esAprobada = document.getElementById(`mesa-est-${id}`).value === 'aprobada';
+    ['per', 'est', 'fecha', 'nota'].forEach(campo => {
+        const el = document.getElementById(`mesa-${campo}-${id}`);
+        if (!el) return;
+        // El periodo no se puede cambiar una vez aprobada
+        el.disabled = (campo === 'per' && esAprobada);
+    });
+    document.querySelectorAll(`[onclick="guardarMesaEdicion(${id})"]`).forEach(b => b.disabled = false);
+    toast("Campos habilitados. Modificá los datos y presioná Guardar.");
 };
 
 // Muestra u oculta fecha y nota según el estado elegido en la edición de una mesa
@@ -851,7 +878,7 @@ window.cargarRecursadasEdicion = async function() {
         const { data, error } = await window.supabaseCliente
             .from('recursadas')
             .select('*')
-            .eq('estudiante_id', alumnoSeleccionadoId);
+            .eq('estudiante_id', estudianteSeleccionadoId);
 
         if (error) throw error;
 
@@ -934,7 +961,7 @@ window.guardarFilaBoletin = async function(materiaId) {
         const { data: existente, error: errCheck } = await window.supabaseCliente
             .from('boletines')
             .select('id')
-            .eq('estudiante_id', alumnoSeleccionadoId)
+            .eq('estudiante_id', estudianteSeleccionadoId)
             .eq('materia_id', materiaId)
             .maybeSingle();
 
@@ -942,7 +969,7 @@ window.guardarFilaBoletin = async function(materiaId) {
 
         // Estructurar los datos que vamos a mandar a PostgreSQL
         const payload = {
-            estudiante_id: alumnoSeleccionadoId,
+            estudiante_id: estudianteSeleccionadoId,
             materia_id: materiaId,
             primer_informe: p_inf,
             primer_cuatrimestre: p_cuat,
@@ -1162,8 +1189,8 @@ async function inicializarAutocompletarMaterias(cursoEstudiante) {
 }
 
 
-window.guardarObservacionesAlumno = async function() {
-    if (!alumnoSeleccionadoId) {
+window.guardarObservacionesEstudiante = async function() {
+    if (!estudianteSeleccionadoId) {
         alert("Primero debes seleccionar un estudiante.");
         return;
     }
@@ -1174,7 +1201,7 @@ window.guardarObservacionesAlumno = async function() {
         const { error } = await window.supabaseCliente
             .from('estudiantes')
             .update({ observaciones: textoObs })
-            .eq('id', alumnoSeleccionadoId);
+            .eq('id', estudianteSeleccionadoId);
 
         if (error) throw error;
 
@@ -1190,7 +1217,7 @@ window.guardarObservacionesAlumno = async function() {
 
 window.procesarAltaMesa = async function(event) {
     event.preventDefault();
-    if (!alumnoSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
+    if (!estudianteSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
 
     const textoMateria = document.getElementById("mesa-materia").value.trim();
     const periodo = document.getElementById("mesa-periodo").value;
@@ -1232,7 +1259,7 @@ window.procesarAltaMesa = async function(event) {
         const { data: existentes, error: errCheck } = await window.supabaseCliente
             .from('mesas_examinadoras')
             .select('id, materia, estado')
-            .eq('estudiante_id', alumnoSeleccionadoId);
+            .eq('estudiante_id', estudianteSeleccionadoId);
 
         if (errCheck) throw errCheck;
 
@@ -1253,7 +1280,7 @@ window.procesarAltaMesa = async function(event) {
         const { error } = await window.supabaseCliente
             .from('mesas_examinadoras')
             .insert([{
-                estudiante_id: alumnoSeleccionadoId,
+                estudiante_id: estudianteSeleccionadoId,
                 materia,
                 curso_materia: cursoMateria,
                 periodo,
@@ -1281,7 +1308,7 @@ window.procesarAltaMesa = async function(event) {
 window.procesarAltaRecursada = async function(event) {
     event.preventDefault();
 
-    if (!alumnoSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
+    if (!estudianteSeleccionadoId) return alert("Primero debés seleccionar un alumno.");
 
     const mat = document.getElementById("rec-materia").value;
     const cur = document.getElementById("rec-curso").value; // Curso a contraturno
@@ -1299,7 +1326,7 @@ window.procesarAltaRecursada = async function(event) {
         const { error } = await window.supabaseCliente
             .from('recursadas')
             .insert([
-                { estudiante_id: alumnoSeleccionadoId, materia: mat, curso_recursada: cur, dia: "Asignado", horario: horarioFinal }
+                { estudiante_id: estudianteSeleccionadoId, materia: mat, curso_recursada: cur, dia: "Asignado", horario: horarioFinal }
             ]);
 
         if (error) throw error;
@@ -1349,7 +1376,7 @@ window.eliminarMateriaEscuela = async function(materiaId) {
         await window.supabaseCliente.from('materias').delete().eq('id', materiaId);
         toast("Materia eliminada correctamente.");
         window.cargarListadoMateriasParaModificar();
-        if (alumnoSeleccionadoId) cargarBoletinEdicion(); // Recargar el boletín si hay ficha abierta
+        if (estudianteSeleccionadoId) cargarBoletinEdicion(); // Recargar el boletín si hay ficha abierta
     } catch (err) {
         console.error("Error al eliminar materia:", err.message);
         alert("No se pudo eliminar la materia. Revisá la conexión.");

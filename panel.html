@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel de Gestión Escolar</title>
     <link rel="icon" type="image/webp" href="img/LOGO2.webp">
-    <link rel="stylesheet" href="css/estilos.css?v=8">
+    <link rel="stylesheet" href="css/estilos.css?v=9">
     <link rel="stylesheet" href="css/panel.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -280,11 +280,11 @@
                 <h3>Estudiante seleccionado: <span id="nombre-alumno-sel">--</span></h3>
                 <p>DNI: <span id="dni-alumno-sel">--</span> | Curso: <span id="curso-alumno-sel">--</span></p>
                 <div class="acciones-exportacion" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px;">
-                    <button id="btn-exportar-boletin" class="btn-principal btn-azul" onclick="exportarBoletinAlumno()">
+                    <button id="btn-exportar-boletin" class="btn-principal btn-azul" onclick="exportarBoletinEstudiante()">
                         📄 Descargar boletín (PDF)
                     </button>
-                    <button id="btn-vista-alumno" class="btn-secundario" onclick="abrirVistaAlumno()">
-                        👁️ Ver trayectoria del alumno
+                    <button id="btn-vista-alumno" class="btn-secundario" onclick="abrirTrayectoriaEstudiante()">
+                        👁️ Ver trayectoria del estudiante
                     </button>
                 </div>
             </div>
@@ -393,13 +393,13 @@
 
             <!-- 4. Pestaña Observaciones -->
             <div id="pestana-observaciones" class="tab-contenido oculto">
-                <h3>Modificar Observaciones del Alumno</h3>
+                <h3>Modificar Observaciones del Estudiante</h3>
                 <div class="formulario-panel">
                     <div class="campo-grupo">
                         <label>Anotación particular:</label>
                         <textarea id="textarea-obs" rows="4" placeholder="Materias que no cursa, excepciones, etc."></textarea>
                     </div>
-                    <button id="btn-guardar-obs" class="btn-principal" onclick="guardarObservacionesAlumno()">
+                    <button id="btn-guardar-obs" class="btn-principal" onclick="guardarObservacionesEstudiante()">
                         Guardar Observaciones
                     </button>
 
@@ -412,10 +412,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.js"></script>
-    <script src="js/conexion.js?v=8"></script>
-    <script src="js/toast.js?v=8"></script>
-    <script src="js/panel.js?v=8"></script>
-    <script src="js/reporte-notas.js?v=8"></script>
-    <script src="js/boletin-pdf.js?v=8"></script>
+    <script src="js/conexion.js?v=10"></script>
+    <script src="js/toast.js?v=10"></script>
+    <script src="js/panel.js?v=10"></script>
+    <script src="js/reporte-notas.js?v=10"></script>
+    <script src="js/boletin-pdf.js?v=10"></script>
 </body>
 </html>

@@ -10,6 +10,15 @@ function escapeHTML(texto) {
         .replace(/'/g, '&#39;');
 }
 
+// "Volver": si la trayectoria se abrió desde el panel del administrador,
+// regresamos a panel.html (navegación directa, no history.back(), para no
+// disparar la protección de historial que cierra la sesión). Si la abrió un
+// estudiante desde el inicio, volvemos a index.html como siempre.
+window.volverDesdeTrayectoria = function () {
+    const origen = new URLSearchParams(window.location.search).get("origen");
+    window.location.href = (origen === "panel") ? "panel.html" : "index.html";
+};
+
 document.addEventListener("DOMContentLoaded", async () => {
     // 1. Obtener el DNI desde los parámetros de la URL
     const parametros = new URLSearchParams(window.location.search);

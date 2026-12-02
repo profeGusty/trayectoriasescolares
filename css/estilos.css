@@ -289,3 +289,99 @@ button {
     color: #64748b;
     font-size: 0.9rem;
 }
+
+/* ==========================================================================
+   TARJETAS DE MESA EXAMINADORA (panel)
+   Campos en grilla adaptable y botones en una sola fila horizontal.
+   ========================================================================== */
+.campos-mesa {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.campos-mesa .campo-grupo {
+    margin: 0;
+    min-width: 0;
+}
+
+.campos-mesa .campo-grupo label {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.campos-mesa select,
+.campos-mesa input {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--color-texto);
+    font-size: 0.9rem;
+}
+
+.campos-mesa select:disabled,
+.campos-mesa input:disabled {
+    background: #eef2f7;
+    color: #475569;
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+.acciones-mesa {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+.acciones-mesa button {
+    flex: 0 1 auto;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 7px 10px !important;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.btn-mesa-eliminar {
+    color: var(--color-error) !important;
+    border: 1px solid #fca5a5 !important;
+    background: #fff5f5 !important;
+}
+
+.btn-mesa-guardar:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Pantallas chicas (iPhone 15 Pro Max tiene 430px de ancho): los botones
+   siguen en una fila; los campos se apilan para que no se superpongan. */
+@media (max-width: 600px) {
+    .campos-mesa {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .acciones-mesa {
+        gap: 5px;
+        flex-wrap: nowrap;
+    }
+
+    .acciones-mesa button {
+        padding: 6px 7px !important;
+        font-size: 0.78rem;
+        flex: 1 1 0;
+    }
+}
+
+@media (max-width: 380px) {
+    .campos-mesa {
+        grid-template-columns: 1fr;
+    }
+}
